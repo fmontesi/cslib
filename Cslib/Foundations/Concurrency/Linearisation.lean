@@ -25,7 +25,6 @@ Luc's development, with help from DeepSeek-V4.1-Flash-1017 and Codex GPT-6 Astra
 namespace Cslib.Concurrency
 
 variable {RState State Label : Type*} {B : Branching Label} {I : Label → Label → Prop}
-  {Pid : Type*} [DecidableEq Pid]
 
 /-- At each state, every enabled conditional label has an enabled matching partner,
 and any two distinct enabled labels match. -/
@@ -282,8 +281,7 @@ private lemma lin_copy_trace [Finite RState] (h : Smurf A I B)
 end Helpers
 
 -- matching labels can never be independent, given the participation hypotheses
-omit [DecidableEq Pid] in
-theorem matching_not_independent
+theorem matching_not_independent {Pid : Type*}
     {pn : Label → Finset Pid}
     (hpn₀ : ∀ l, (pn l).Nonempty)
     (hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂))
@@ -296,25 +294,16 @@ theorem matching_not_independent
   have hp' : p ∈ pn b := (hpn₂ a b hm) ▸ hp
   exact Finset.disjoint_left.mp (hpn₁ a b hi) hp hp'
 
--- if `lts₁` is a linearisation of `lts₂`, then the traces of `lts₁` are representative of those
--- of `lts₂`
--- note: requires the linearising LTS to be finite-state; the original one need not be
-omit [DecidableEq Pid] in
-theorem linearisation_is_representative
-    [Independence I]
-    [Finite RState]
-    {pn : Label → Finset Pid}
-    {hpn₀ : ∀ l, (pn l).Nonempty}
-    {hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂)}
-    {hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂)}
+/-- **Theorem 18.** If matching labels are dependent, the traces of a finite-state
+linearisation represent the traces of the original SMuRF system. -/
+theorem linearisation_is_representative [Independence I] [Finite RState]
     (lts₁ : LTS RState Label) (lts₂ : LTS State Label)
-    (hsmurf : Smurf lts₂ I B)
+    (hsmurf : Smurf lts₂ I B) (hno : ∀ a b, B.matching a b → ¬ I a b)
     (s₁ : RState) (s₂ : State) (φ : RState → State)
   : IsLinearisation (B := B) (I := I) lts₁ lts₂ s₁ s₂ φ →
     IsRepresentative I (lts₁.traces s₁) (lts₂.traces s₂)
   := by
     intro ⟨hlinear, hinit, hmap, hterm, hcycle⟩ w hw
-    have hno := matching_not_independent hpn₀ hpn₁ hpn₂
     rw [← hinit] at hw
     obtain ⟨v, q, u, hv, hperm⟩ :=
       lin_copy_trace hsmurf hno hlinear hmap hterm hcycle s₁ w hw

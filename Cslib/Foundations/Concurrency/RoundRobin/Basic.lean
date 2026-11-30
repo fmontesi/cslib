@@ -87,24 +87,20 @@ theorem exists_finite_linearisation {B : Branching Label} {I : Label → Label �
     scheduler_isLinearisation hsmurf hno
       (fun _ _ _ h => mem_finiteAlphabet_toList A h) s₀⟩
 
-/-- **Theorem 19.** Every smurf LTS with finitely many states and finitely many outgoing labels
-has a finite linear LTS whose traces are representative of the original traces, up to an extra
-suffix and swaps of independent labels.  This composes `exists_finite_linearisation` with
+/-- **Theorem 19.** Every smurf LTS with dependent matching branches, finitely many states, and
+finitely many outgoing labels has a finite linear LTS whose traces represent the original traces,
+up to an extra suffix and swaps of independent labels.
+This composes `exists_finite_linearisation` with
 theorem 18. -/
 theorem exists_finite_representative {B : Branching Label} {I : Label → Label → Prop}
     [Independence I] {A : LTS State Label} [Finite State] [A.FinitelyBranching]
     (hsmurf : Smurf A I B) (hno : ∀ a b, B.matching a b → ¬ I a b)
-    {Pid : Type w} {pn : Label → Finset Pid}
-    (hpn₀ : ∀ l, (pn l).Nonempty)
-    (hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂))
-    (hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂))
     (s₀ : State) :
     ∃ (RState : Type (max u v)) (_ : Finite RState) (R : LTS RState Label) (r₀ : RState),
       IsRepresentative I (R.traces r₀) (A.traces s₀) := by
   obtain ⟨RState, hfin, R, r₀, φ, hlin⟩ := exists_finite_linearisation hsmurf hno s₀
   exact ⟨RState, hfin, R, r₀,
-    linearisation_is_representative (hpn₀ := hpn₀) (hpn₁ := hpn₁) (hpn₂ := hpn₂)
-      R A hsmurf r₀ s₀ φ hlin⟩
+    linearisation_is_representative R A hsmurf hno r₀ s₀ φ hlin⟩
 
 /-- **Theorem 19, participation form.** Round-robin scheduling of the active processes
 gives a finite representative. The ambient process type can be infinite. -/
@@ -136,7 +132,7 @@ theorem exists_finite_representative_of_participation {B : Branching Label}
       (fun hi hp => Finset.disjoint_left.mp (hpn₁ _ _ hi) hp)
       (fun hm hp => by simpa only [uses, ← hpn₂ _ _ hm] using hp) s₀
     exact ⟨State × Queue ids, inferInstance, pidScheduler A uses ids, (s₀, Queue.initial ids),
-      linearisation_is_representative (hpn₀ := hpn₀) (hpn₁ := hpn₁) (hpn₂ := hpn₂)
-        _ A hsmurf _ s₀ Prod.fst hlin⟩
+      linearisation_is_representative _ A hsmurf (matching_not_independent hpn₀ hpn₁ hpn₂)
+        _ s₀ Prod.fst hlin⟩
 
 end Cslib.Concurrency.RoundRobin
