@@ -45,15 +45,6 @@ theorem isLinear_conditional_partner {lts : LTS State Label} (hlin : IsLinear (B
   · exact absurd hcond hnc
   · exact ⟨μ₂, hmatch, s₂, htr₂⟩
 
--- in a linear LTS, any non-conditional transition must be the unique transition
-theorem isLinear_unique_of_not_conditional {lts : LTS State Label} (hlin : IsLinear (B := B) lts) :
-    ∀ s μ s' ν t, lts.Tr s μ s' → ¬ B.conditional μ → lts.Tr s ν t →
-      ν = μ := by
-  intro s μ s' ν t htr hnc htr'
-  -- distinct labels enabled at a common state would have to match, hence be conditional
-  by_contra hne
-  exact hnc (B.matchcond μ ν (hlin.2 s μ ν s' t ⟨htr, htr', fun h => hne h.symm⟩)).1
-
 /-- A linear LTS whose state map preserves the initial state, steps, and terminal states.
 On each nonempty cycle, every label enabled at the image of the starting state depends on
 at least one label of the cycle. -/
@@ -76,6 +67,30 @@ def IsLinearisation
   -- the irreflexivity of `I`
   ∧ (∀ s μs, μs ≠ [] → lts₁.MTr s μs s →
       (∀ μ s', lts₂.Tr (φ s) μ s' → (∃ μ' ∈ μs, ¬ I μ μ')))
+
+/-- If each allowed step preserves an invariant and lowers a natural-number rank, then
+an allowed trace preserves the invariant and its length is bounded by the rank decrease. -/
+theorem rank_bound_of_steps {R : LTS RState Label} {P : RState → Prop} {allowed : Label → Prop}
+    {rank : RState → Nat}
+    (step : ∀ {x a y}, P x → R.Tr x a y → allowed a → P y ∧ rank y < rank x)
+    {x y : RState} {w : List Label} (run : R.MTr x w y) :
+    P x → (∀ a ∈ w, allowed a) → P y ∧ w.length + rank y ≤ rank x := by
+  induction run with
+  | refl => simp
+  | stepL tr _ ih =>
+    intro hx hall
+    obtain ⟨hz, decrease⟩ := step hx tr (hall _ List.mem_cons_self)
+    obtain ⟨hy, bound⟩ := ih hz (fun b hb => hall b (List.mem_cons_of_mem _ hb))
+    exact ⟨hy, by simp only [List.length_cons]; omega⟩
+
+/-- A nonempty cycle must contain a label outside any class of labels whose traces
+satisfy a rank-decrease bound. -/
+theorem exists_mem_of_cycle_rank_bound {w : List Label} {allowed : Label → Prop} {rank : Nat}
+    (hne : w ≠ []) (bound : (∀ a ∈ w, allowed a) → w.length + rank ≤ rank) :
+    ∃ a ∈ w, ¬ allowed a := by
+  by_contra! hall
+  have := bound hall
+  exact hne (List.eq_nil_of_length_eq_zero (by omega))
 
 section Helpers
 
@@ -149,20 +164,16 @@ private lemma wait_or_consume (h : Smurf A I B)
       (hmap q a qa ha) ht (fun b hb => Std.Symm.symm (r := I) (a := a) (b := b) (hind b hb))
     exact Or.inl ⟨a, qa, ha, hind, t', ht'⟩
   -- else, they hit an equality or a match after an independent prefix
-  · rcases heq with rfl | hm
-    -- if an equality, commute `a` to the front of `w` and execute it
-    · obtain ⟨hperm, htail⟩ := consume_enabled h hmap ha ht hind
-      exact Or.inr ⟨a, qa, p ++ r, ha, hperm, htail⟩
-    -- else a match with `a`, commute this match to the front of `w` and execute it
-    · obtain ⟨b', hm', qb, hb⟩ := isLinear_conditional_partner hlinear q a qa ha
-        (B.matchcond a b hm).1
-      have heq : b' = b := B.functional a b' b hm' hm
-      subst b'
-      obtain ⟨sp, hp, _⟩ := LTS.MTr.split ht
-      have hind' := matching_prefix_independent h hno hm
-        (hmap q b qb hb) hp hind
-      obtain ⟨hperm, htail⟩ := consume_enabled h hmap hb ht hind'
-      exact Or.inr ⟨b, qb, p ++ r, hb, hperm, htail⟩
+  · obtain ⟨qb, hb, hind'⟩ : ∃ qb, R.Tr q b qb ∧ ∀ c ∈ p, I b c := by
+      rcases heq with rfl | hm
+      · exact ⟨qa, ha, hind⟩
+      · obtain ⟨b', hm', qb, hb⟩ := isLinear_conditional_partner hlinear q a qa ha
+          (B.matchcond a b hm).1
+        obtain rfl := B.functional a b' b hm' hm
+        obtain ⟨sp, hp, _⟩ := LTS.MTr.split ht
+        exact ⟨qb, hb, matching_prefix_independent h hno hm (hmap _ _ _ hb) hp hind⟩
+    obtain ⟨hperm, htail⟩ := consume_enabled h hmap hb ht hind'
+    exact Or.inr ⟨b, qb, p ++ r, hb, hperm, htail⟩
 
 /-- Waiting paths are finite: a repeated state would give a nonempty cycle independent of
 an enabled head of the target. Thus some finite waiting path ends in a consuming step. -/
@@ -193,14 +204,8 @@ private lemma finite_progress [Finite RState] (h : Smurf A I B)
   have : IsTrans RState waits := ⟨by
     rintro x y z ⟨d, hd, hrun, hind, _⟩ ⟨e, he, hrun', hind', hw⟩
     refine ⟨e ++ d, ?_, LTS.MTr.comp R hrun' hrun, ?_, hw⟩
-    · intro hnil
-      have hlen := congrArg List.length hnil
-      simp only [List.length_append, List.length_nil] at hlen
-      exact hd (List.eq_nil_of_length_eq_zero (by omega))
-    · intro c hc b hb
-      rcases List.mem_append.mp hc with hc | hc
-      · exact hind' c hc b hb
-      · exact hind c hc b hb⟩
+    · simp [hd]
+    · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind⟩
   -- waiting paths are irreflexive
   have : Std.Irrefl waits := ⟨by
     rintro q ⟨d, hd, hrun, hind, t, ht⟩
@@ -213,32 +218,22 @@ private lemma finite_progress [Finite RState] (h : Smurf A I B)
         (hind b hb a List.mem_cons_self))⟩
   -- waiting paths are well-founded
   have hwf := Finite.wellFounded_of_trans_of_irrefl waits
-  revert hw
-  -- reduce the goal through well-founded induction on waiting paths:
-  -- if the theorem holding for all waiting paths `y q` implies the theorem holding for `q`,
-  -- then the theorem holds for all `q`
-  refine hwf.induction q (C := fun q => w ∈ A.traces (φ q) →
-    ∃ d a q' w', R.MTr q (d ++ [a]) q' ∧
-      (∀ c ∈ d, ∀ b ∈ w, I c b) ∧
-      List.PermUpTo I w (a :: w') ∧ w' ∈ A.traces (φ q')) ?_
-  intro q ih hw
-  -- assuming that the theorem holds for all waiting paths `y q`
-  -- left to prove: the theorem holds for `q`
-  -- apply wait_or_consume:
-  rcases wait_or_consume h hno hlinear hmap hterm hne hw with
-    ⟨a, qa, ha, hind, hw'⟩ | ⟨a, qa, w', ha, hperm, hw'⟩
-  -- either `R` can take an independent waiting step `a` to `qa`, and `w` remains enabled
-  -- then `qa q` is a waiting path and, by the induction hypothesis, we obtain a witness
-  · have hwait : waits qa q := ⟨[a], by simp, LTS.MTr.single R ha,
-      by simpa only [List.mem_singleton, forall_eq] using hind, hw⟩
-    obtain ⟨d, b, qb, w', hrun, hind', hperm, hw''⟩ := ih qa hwait hw'
-    refine ⟨a :: d, b, qb, w', .stepL ha hrun, ?_, hperm, hw''⟩
-    intro c hc x hx
-    rcases List.mem_cons.mp hc with rfl | hc
-    · exact hind x hx
-    · exact hind' c hc x hx
-  -- or `R` can consume a step from `w` directly, leaving the empty trace as a witness
-  · exact ⟨[], a, qa, w', LTS.MTr.single R ha, by simp, hperm, hw'⟩
+  induction q using hwf.induction with
+  | h q ih =>
+    rcases wait_or_consume h hno hlinear hmap hterm hne hw with
+      ⟨a, qa, ha, hind, hw'⟩ | ⟨a, qa, w', ha, hperm, hw'⟩
+    -- either `R` can take an independent waiting step `a` to `qa`, and `w` remains enabled
+    -- then `qa q` is a waiting path and, by the induction hypothesis, we obtain a witness
+    · have hwait : waits qa q := ⟨[a], by simp, LTS.MTr.single R ha,
+        by simpa only [List.mem_singleton, forall_eq] using hind, hw⟩
+      obtain ⟨d, b, qb, w', hrun, hind', hperm, hw''⟩ := ih qa hwait hw'
+      refine ⟨a :: d, b, qb, w', .stepL ha hrun, ?_, hperm, hw''⟩
+      intro c hc x hx
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact hind x hx
+      · exact hind' c hc x hx
+    -- or `R` can consume a step from `w` directly, leaving the empty trace as a witness
+    · exact ⟨[], a, qa, w', LTS.MTr.single R ha, by simp, hperm, hw'⟩
 
 /-- Construct a representative by induction on the length of the executable residual target.
 Waiting labels become the extra suffix; each consuming step strictly shortens the target. -/

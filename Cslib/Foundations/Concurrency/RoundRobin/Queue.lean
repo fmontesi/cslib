@@ -75,17 +75,9 @@ def mem (q : Queue alphabet) (a : Label) : Prop := a ∈ q.val
 def initial (alphabet : List Label) : Queue alphabet :=
   ⟨alphabet, List.mem_permutations.mpr (List.Perm.refl alphabet)⟩
 
-/-- The underlying list of the initial queue is the alphabet. -/
-@[simp]
-theorem initial_val (alphabet : List Label) : (initial alphabet).val = alphabet := rfl
-
 /-- Every queue is a permutation of the alphabet. -/
 theorem perm (q : Queue alphabet) : q.val.Perm alphabet :=
   List.mem_permutations.mp q.2
-
-/-- Queues over a duplicate-free alphabet are themselves duplicate-free. -/
-theorem nodup (q : Queue alphabet) (halphabet : alphabet.Nodup) : q.val.Nodup :=
-  (perm q).nodup_iff.mpr halphabet
 
 /-- The rotation used by the scheduler: the selected label is moved to the end,
 and so is the disabled prefix that was skipped before it. -/
@@ -100,27 +92,12 @@ theorem rotate_perm {p r : List Label} {a : Label} :
   refine (List.perm_append_comm (l₁ := r) (l₂ := p ++ [a])).trans ?_
   rw [List.append_assoc, List.singleton_append]
 
-/-- Rotating a duplicate-free list keeps it duplicate-free. -/
-theorem rotate_nodup {p r : List Label} {a : Label} (h : (p ++ a :: r).Nodup) :
-    (rotate p r a).Nodup :=
-  (rotate_perm (p := p) (r := r) (a := a)).nodup_iff.mpr h
-
 /-- The queue obtained by rotating `q` at a decomposition `q.val = p ++ a :: r`. -/
 def rotateQueue (q : Queue alphabet) (p r : List Label) (a : Label)
     (h : q.val = p ++ a :: r) : Queue alphabet :=
   ⟨rotate p r a,
     List.mem_permutations.mpr
       ((rotate_perm (p := p) (r := r) (a := a)).trans (by rw [← h]; exact perm q))⟩
-
-/-- The underlying list of a rotated queue is the rotation of the underlying list. -/
-@[simp]
-theorem rotateQueue_val (q : Queue alphabet) (p r : List Label) (a : Label)
-    (h : q.val = p ++ a :: r) : (rotateQueue q p r a h).val = rotate p r a := rfl
-
-/-- A rotated list is still a permutation of the alphabet. -/
-theorem rotate_perm_alphabet (q : Queue alphabet) (p r : List Label) (a : Label)
-    (h : q.val = p ++ a :: r) : (rotate p r a).Perm alphabet :=
-  rotateQueue_val q p r a h ▸ perm (rotateQueue q p r a h)
 
 /-! ### First-enabled selection -/
 
@@ -236,58 +213,12 @@ theorem select?_mem_post (enabled : Label → Bool) :
   simpa only [(select?_eq_some_spec enabled hsel).1, List.mem_append, List.mem_cons,
     or_iff_right hnotin, or_iff_right hne] using hmem
 
-/-- A queue that starts with a disabled prefix followed by an enabled label selects exactly that
-decomposition. -/
-theorem select?_eq_some_of_forall_disabled (enabled : Label → Bool) :
-    ∀ {p a r}, (∀ b ∈ p, enabled b = false) → enabled a = true →
-      select? enabled (p ++ a :: r) = some (p, a, r) := by
-  intro p
-  induction p with
-  | nil => intro a r _ ha; simp only [List.nil_append, select?, ha]
-  | cons x xs ih =>
-    intro a r hp ha
-    have hx : enabled x = false := hp x List.mem_cons_self
-    have hxs : ∀ b ∈ xs, enabled b = false := fun b hb => hp b (List.mem_cons_of_mem x hb)
-    rw [List.cons_append, select?, hx, ih hxs ha]
-
 /-! ### Rank -/
 
 /-- The rank of a label in a list is its position, i.e. the number of labels before it.
 Positions are computed with classical decidable equality, so that `rank` carries no instance
 arguments and `rank_rotate_lt` can be applied without a decidable equality on labels. -/
 noncomputable def rank (a : Label) (q : List Label) : ℕ := by classical exact q.idxOf a
-
-/-- The rank of a label never exceeds the length of the queue. -/
-theorem rank_le_length (a : Label) (q : List Label) : rank a q ≤ q.length := by
-  classical
-  unfold rank
-  exact List.idxOf_le_length
-
-/-- A label occurring in the queue has a rank strictly smaller than the length. -/
-theorem rank_lt_length {a : Label} {q : List Label} (h : a ∈ q) : rank a q < q.length := by
-  classical
-  unfold rank
-  exact List.idxOf_lt_length_of_mem h
-
-/-- The rank of an absent label is the length of the queue. -/
-theorem rank_of_notMem {a : Label} {q : List Label} (h : a ∉ q) : rank a q = q.length := by
-  classical
-  unfold rank
-  exact List.idxOf_of_notMem h
-
-/-- The rank of a label occurring in a prefix does not depend on the suffix appended to it. -/
-theorem rank_append_of_mem {a : Label} {p : List Label} (h : a ∈ p) (r : List Label) :
-    rank a (p ++ r) = rank a p := by
-  classical
-  unfold rank
-  exact List.idxOf_append_of_mem h
-
-/-- The rank of a label absent from a prefix is shifted by the length of that prefix. -/
-theorem rank_append_of_notMem {a : Label} {p : List Label} (h : a ∉ p) (r : List Label) :
-    rank a (p ++ r) = p.length + rank a r := by
-  classical
-  unfold rank
-  exact List.idxOf_append_of_notMem h
 
 /-- **Central list-index decrease.**  If `q = p ++ a :: r` with `a ≠ lam` and `lam ∈ r`, then
 rotating `q` so that `a` moves to the end, behind the skipped prefix `p`, strictly decreases the
@@ -312,14 +243,6 @@ theorem rank_lt_of_select {enabled : Label → Bool} {q pre post : List Label} {
   have hin := select?_mem_post _ sel hb hn hne.symm
   rw [decomp]
   exact rank_rotate_lt hne hn hin
-
-/-- Permuting a queue does not change the rank of a label that the queue does not contain: in
-both lists such a label has rank equal to the length.  (Rank is a position, so it is *not*
-invariant under permutation for labels that do occur.) -/
-theorem rank_eq_of_perm {lam : Label} {q₁ q₂ : List Label} (h : q₁.Perm q₂)
-    (hnotMem : lam ∉ q₁) : rank lam q₁ = rank lam q₂ := by
-  have hnotMem₂ : lam ∉ q₂ := fun hc => hnotMem ((h.mem_iff).mpr hc)
-  rw [rank_of_notMem hnotMem, rank_of_notMem hnotMem₂, h.length_eq]
 
 end Queue
 

@@ -74,11 +74,6 @@ theorem mem_finiteAlphabet_toList (A : LTS State Label) [Finite State] [A.Finite
     a ∈ (finiteAlphabet A).toList :=
   Finset.mem_toList.mpr (mem_finiteAlphabet A h)
 
-/-- The list enumerating `finiteAlphabet A` has no duplicates. -/
-theorem nodup_finiteAlphabet_toList (A : LTS State Label) [Finite State] [A.FinitelyBranching] :
-    (finiteAlphabet A).toList.Nodup :=
-  Finset.nodup_toList _
-
 /-- **Finite existence.** Every smurf LTS with finitely many states and finitely many outgoing
 labels has a linearisation with finitely many states, provided matching branches are never
 independent.  The witness is the round-robin scheduler over `finiteAlphabet A`. -/
