@@ -52,19 +52,10 @@ example : ∃ (R : Type) (_ : Finite R) (l : LTS R TwoLabel) (r : R) (φ : R →
     IsLinearisation (B := twoBranching) (I := fun (a b : TwoLabel) => a ≠ b) l twoLTS r () φ :=
   exists_finite_linearisation twoSmurf (fun _ _ h => h.elim) ()
 
-/-- The composed representative-existence theorem applies.  With singleton participation sets,
-independence already implies disjointness, and no matching pairs exist. -/
+/-- The finite representative exists because the system has no matching pairs. -/
 example : ∃ (R : Type) (_ : Finite R) (l : LTS R TwoLabel) (r : R),
-    IsRepresentative (fun (a b : TwoLabel) => a ≠ b) (l.traces r) (twoLTS.traces ()) := by
-  obtain ⟨R, hfin, l, r, φ, hlin⟩ :=
-    exists_finite_linearisation (A := twoLTS) (B := twoBranching)
-      (I := fun (a b : TwoLabel) => a ≠ b) twoSmurf (fun _ _ h => h.elim) ()
-  exact ⟨R, hfin, l, r,
-    linearisation_is_representative (B := twoBranching) (pn := fun l => {l})
-      (hpn₀ := fun _ => ⟨_, Finset.mem_singleton_self _⟩)
-      (hpn₁ := fun _ _ hi => Finset.disjoint_singleton.mpr (fun h => hi h))
-      (hpn₂ := fun _ _ h => h.elim)
-      l twoLTS twoSmurf r () φ hlin⟩
+    IsRepresentative (fun (a b : TwoLabel) => a ≠ b) (l.traces r) (twoLTS.traces ()) :=
+  exists_finite_representative twoSmurf (fun _ _ h => h.elim) ()
 
 /-! ## Regression: an empty alphabet and a terminal state
 
