@@ -105,10 +105,15 @@ private lemma matching_prefix_independent (h : Smurf A I B)
     (hb : A.Tr s b sb) (hp : A.MTr s p t)
     -- then `b` is also independent of `p`
     (hind : ∀ c ∈ p, I a c) : ∀ c ∈ p, I b c := by
+  -- either `b` and `p` are independent, or the two hit an equality or a match
   rcases enabled_trace_cases h hb hp with hi | ⟨pre, c, tail, rfl, _, heq | hmatch⟩
+  -- independence completes the lemma
   · exact hi
+  -- if equality, then `b` is in `p` and `I a b`, which contradicts `hno`
   · subst c
     exact False.elim (hno a b hm (hind b (by simp)))
+  -- if match, then by uniqueness of matching partners `a` is in `p`
+  -- then `I a a`, which contradicts irreflexiveness of independence
   · have hac := B.functional b a c (Std.Symm.symm a b hm) hmatch
     subst c
     exact False.elim (Std.Irrefl.irrefl (r := I) a (hind a (by simp)))
@@ -162,10 +167,14 @@ private lemma wait_or_consume (h : Smurf A I B)
   · obtain ⟨t', ht'⟩ := diamond_label_trace h a w (φ q) (φ qa) t
       (hmap q a qa ha) ht (fun b hb => Std.Symm.symm (r := I) (a := a) (b := b) (hind b hb))
     exact Or.inl ⟨a, qa, ha, hind, t', ht'⟩
-  -- else, they hit an equality or a match after an independent prefix
+  -- else, they hit an equality or a match after an independent prefix `p`
   · obtain ⟨qb, hb, hind'⟩ : ∃ qb, R.Tr q b qb ∧ ∀ c ∈ p, I b c := by
       rcases heq with rfl | hm
+      -- an equality gives a witness immediately
       · exact ⟨qa, ha, hind⟩
+      -- a match yields a matching transition `b`
+      -- `b` must also be independent of `p` (see `matching_prefix_independent`)
+      -- then `b` serves as the witness instead of `a`
       · obtain ⟨b', hm', qb, hb⟩ := isLinear_conditional_partner hlinear q a qa ha
           (B.matchcond a b hm).1
         obtain rfl := B.functional a b' b hm' hm
