@@ -332,9 +332,7 @@ private lemma permupto_equiv_proj
       by_cases ha : p ∈ pn a
       · have hb : p ∉ pn b := fun hb => Finset.disjoint_left.mp (hpn₁ a b hind) ha hb
         simp [ha, hb]
-      · by_cases hb : p ∈ pn b
-        · simp [ha, hb]
-        · simp [ha, hb]
+      · by_cases hb : p ∈ pn b <;> simp [ha, hb]
     | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
 -- helper lemma for the prefix case, using PermUpTo to shift equal labels to the front
@@ -380,8 +378,7 @@ private lemma prefix_or_projected_match
       -- if the two commute, then one of the two projections will be a prefix of the other
       · -- one of the two projections must be empty
         by_cases h₁ : ProjectTrace (pn := pn) t₁ p = []
-        · rw [h₁]
-          exact Or.inl List.nil_prefix
+        · simp only [h₁, Or.inl, List.nil_prefix]
         · refine Or.inr (Or.inl ?_)
           -- some label of `t₁` is observed by `p`
           obtain ⟨a, ha, hap⟩ : ∃ a ∈ t₁, p ∈ pn a := by
@@ -391,8 +388,7 @@ private lemma prefix_or_projected_match
           have h₂ : ProjectTrace (pn := pn) t₂ p = [] :=
             projectTrace_eq_nil fun b hb hpb =>
               Finset.disjoint_left.mp (hpn₁ a b (hcom a ha b hb)) hap hpb
-          rw [h₂]
-          exact List.nil_prefix
+          simp only [h₂, List.nil_prefix]
       -- otherwise, distinguish between match and equality
       rcases hmeq with hmatch | heq
       -- if match, then this provides a witness: a process observing the

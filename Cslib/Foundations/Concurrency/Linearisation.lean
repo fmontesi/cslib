@@ -106,9 +106,9 @@ private lemma matching_prefix_independent (h : Smurf A I B)
     -- then `b` is also independent of `p`
     (hind : ∀ c ∈ p, I a c) : ∀ c ∈ p, I b c := by
   -- either `b` and `p` are independent, or the two hit an equality or a match
-  rcases enabled_trace_cases h hb hp with hi | ⟨pre, c, tail, rfl, _, heq | hmatch⟩
+  rcases enabled_trace_cases h hb hp with _ | ⟨pre, c, tail, rfl, _, heq | hmatch⟩
   -- independence completes the lemma
-  · exact hi
+  · assumption
   -- if equality, then `b` is in `p` and `I a b`, which contradicts `hno`
   · subst c
     exact False.elim (hno a b hm (hind b (by simp)))
