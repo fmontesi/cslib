@@ -11,15 +11,15 @@ public import Cslib.Foundations.Concurrency.RoundRobin.EntryScheduler
 /-!
 # The round-robin scheduler
 
-This module constructs the finite linearisation that witnesses the existence part of the
+This module constructs the finite sequentialization that witnesses the existence part of the
 extraction theorem for smurf LTSs.  A scheduler state pairs an original state with a *queue*: a
 permutation of a finite alphabet of labels covering every label used by the system.  At each
 step the first enabled label of the queue is *selected*; the scheduler may then execute either
 the selected label or one of its matching partners; and the queue is rotated so that the
 selected label ends up at the back, preceded by the disabled prefix that was skipped.
 
-Theorem `scheduler_isLinearisation` applies `entryScheduler_isLinearisation` with the enabled
-label itself as the queued entry whose rank bounds independent waiting steps.
+Theorem `scheduler_isSequentialization` applies `entryScheduler_isSequentialization` with the
+enabled label itself as the queued entry whose rank bounds independent waiting steps.
 -/
 
 @[expose] public section
@@ -75,15 +75,15 @@ private theorem labelPermits_exclude {I : Label → Label → Prop} [Independenc
   · exact Std.Irrefl.irrefl _ hi
   · exact hno _ _ hm hi
 
-/-- The round-robin scheduler is a linearisation of the original system, mapping every
+/-- The round-robin scheduler is a sequentialization of the original system, mapping every
 scheduler state to its original component and starting from the queue given by the alphabet. -/
-theorem scheduler_isLinearisation {A : LTS State Label} {alphabet : List Label}
+theorem scheduler_isSequentialization {A : LTS State Label} {alphabet : List Label}
     {I : Label → Label → Prop} [Independence I]
-    (hsmurf : Smurf A I B) (hno : ∀ a b, B.matching a b → ¬ I a b)
+    (hsmurf : Smurf A I B)
     (hΛ : ∀ s a t, A.Tr s a t → a ∈ alphabet) (s₀ : State) :
-    IsLinearisation (B := B) (I := I) (scheduler (B := B) A alphabet) A
+    Sequentialization B I (scheduler (B := B) A alphabet) A
       (s₀, Queue.initial alphabet) s₀ Prod.fst := by
-  refine entryScheduler_isLinearisation hsmurf ?_ ?_ ?_ ?_ s₀
+  refine entryScheduler_isSequentialization hsmurf ?_ ?_ ?_ ?_ s₀
   · exact fun h => labelPermits_partner h
   · exact fun _ _ hne => labelPermits_distinct hne
   · intro s k hk
@@ -91,6 +91,6 @@ theorem scheduler_isLinearisation {A : LTS State Label} {alphabet : List Label}
     exact ⟨k, t, ht, Or.inl rfl⟩
   · intro s a t ha
     exact ⟨a, hΛ _ _ _ ha, fun u => (enabledAt_true_iff A u a).mpr,
-      fun _ => labelPermits_exclude hno⟩
+      fun _ => labelPermits_exclude hsmurf.matching_dependent⟩
 
 end Cslib.Concurrency.RoundRobin

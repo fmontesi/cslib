@@ -128,12 +128,12 @@ public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir.Polynomial
 public import Cslib.Foundations.Combinatorics.InfiniteGraphRamsey
 public import Cslib.Foundations.Concurrency.Basic
-public import Cslib.Foundations.Concurrency.Linearisation
 public import Cslib.Foundations.Concurrency.RoundRobin.Basic
 public import Cslib.Foundations.Concurrency.RoundRobin.EntryScheduler
 public import Cslib.Foundations.Concurrency.RoundRobin.PidScheduler
 public import Cslib.Foundations.Concurrency.RoundRobin.Queue
 public import Cslib.Foundations.Concurrency.RoundRobin.Scheduler
+public import Cslib.Foundations.Concurrency.Sequentialization
 public import Cslib.Foundations.Concurrency.Smurf
 public import Cslib.Foundations.Control.Monad.Free
 public import Cslib.Foundations.Control.Monad.Free.Effects

@@ -12,7 +12,7 @@ open Cslib Cslib.Concurrency Cslib.Concurrency.RoundRobin
 
 /-! ## Regression: two independent nonconditional self-loops
 
-A one-state LTS with two independent self-loops is a smurf system, but no linearisation on the
+A one-state LTS with two independent self-loops is a smurf system, but no sequentialization on the
 singleton state type satisfies the cycle condition: choosing either label repeatedly gives a
 cycle independent of the other always-enabled label.  The construction therefore genuinely needs
 a larger state type, and the two queue states alternate the labels. -/
@@ -40,22 +40,24 @@ instance : Std.Irrefl (fun (a b : TwoLabel) => a ≠ b) := ⟨fun _ h => h rfl�
 instance : Independence (fun (a b : TwoLabel) => a ≠ b) := inferInstance
 
 theorem twoSmurf : Smurf twoLTS (fun (a b : TwoLabel) => a ≠ b) twoBranching where
-  s := by unfold SaneAlphabet; trivial
-  m := fun _ _ _ h => h.1.elim
-  u := fun _ _ _ _ _ hne _ => Or.inl hne
-  r := fun _ _ l1 l2 _ => ⟨(), by cases l1 <;> cases l2 <;> simp [twoLTS]⟩
-  f := fun _ _ _ l1 l2 _ => ⟨(), by cases l2 <;> simp [twoLTS], by cases l1 <;> simp [twoLTS]⟩
-  d := fun _ _ _ _ _ _ => rfl
+  matching_dependent := fun _ _ h => h.elim
+  conditional_partner := fun _ _ _ h => h.1.elim
+  distinct_enabled_independent_or_matching := fun _ _ _ _ _ hne _ => Or.inl hne
+  backward_concurrency := fun _ _ l1 l2 _ => ⟨(), by cases l1 <;> cases l2 <;> simp [twoLTS]⟩
+  forward_diamond := fun _ _ _ l1 l2 _ =>
+    ⟨(), by cases l2 <;> simp [twoLTS], by cases l1 <;> simp [twoLTS]⟩
+  deterministic := fun _ _ _ _ _ _ => rfl
 
 /-- Finite existence applies to the two-loop system. -/
 example : ∃ (R : Type) (_ : Finite R) (l : LTS R TwoLabel) (r : R) (φ : R → Unit),
-    IsLinearisation (B := twoBranching) (I := fun (a b : TwoLabel) => a ≠ b) l twoLTS r () φ :=
-  exists_finite_linearisation twoSmurf (fun _ _ h => h.elim) ()
+    Sequentialization twoBranching (fun a b => a ≠ b) l twoLTS r () φ :=
+  exists_finite_sequentialization twoSmurf ()
 
 /-- The finite representative exists because the system has no matching pairs. -/
 example : ∃ (R : Type) (_ : Finite R) (l : LTS R TwoLabel) (r : R),
-    IsRepresentative (fun (a b : TwoLabel) => a ≠ b) (l.traces r) (twoLTS.traces ()) :=
-  exists_finite_representative twoSmurf (fun _ _ h => h.elim) ()
+    @IsCofinalFor _ (tracePrefixLE (fun (a b : TwoLabel) => a ≠ b))
+      (twoLTS.traces ()) (l.traces r) :=
+  exists_finite_representative twoSmurf ()
 
 /-! ## Regression: an empty alphabet and a terminal state
 
@@ -66,21 +68,21 @@ def noTrLTS : LTS Unit TwoLabel where
   Tr _ _ _ := False
 
 theorem noTrSmurf : Smurf noTrLTS (fun (a b : TwoLabel) => a ≠ b) twoBranching where
-  s := by unfold SaneAlphabet; trivial
-  m := fun _ _ _ h => h.1.elim
-  u := fun _ _ _ _ _ hne h => by
+  matching_dependent := fun _ _ h => h.elim
+  conditional_partner := fun _ _ _ h => h.1.elim
+  distinct_enabled_independent_or_matching := fun _ _ _ _ _ hne h => by
     rcases h with ⟨h1, h2⟩
     exact absurd h1 (by simp [noTrLTS])
-  r := by
+  backward_concurrency := by
     intro s s1 l1 l2 h
     obtain ⟨s', htr, -⟩ := LTS.MTr.cons_iff.mp h.2
     exact absurd htr (by simp [noTrLTS])
-  f := fun _ _ _ _ _ h => absurd h.2.1 (by simp [noTrLTS])
-  d := fun _ _ _ _ h _ => absurd h (by simp [noTrLTS])
+  forward_diamond := fun _ _ _ _ _ h => absurd h.2.1 (by simp [noTrLTS])
+  deterministic := fun _ _ _ _ h _ => absurd h (by simp [noTrLTS])
 
 example : ∃ (R : Type) (_ : Finite R) (l : LTS R TwoLabel) (r : R) (φ : R → Unit),
-    IsLinearisation (B := twoBranching) (I := fun (a b : TwoLabel) => a ≠ b) l noTrLTS r () φ :=
-  exists_finite_linearisation noTrSmurf (fun _ _ h => h.elim) ()
+    Sequentialization twoBranching (fun a b => a ≠ b) l noTrLTS r () φ :=
+  exists_finite_sequentialization noTrSmurf ()
 
 example : finiteAlphabet noTrLTS = ∅ := by
   rw [finiteAlphabet]
@@ -118,17 +120,16 @@ instance : Std.Irrefl (fun (_ _ : Bool) => False) := ⟨fun _ h => h⟩
 instance : Independence (fun (_ _ : Bool) => False) := inferInstance
 
 theorem condSmurf : Smurf condLTS (fun (_ _ : Bool) => False) condBranching where
-  s := by unfold SaneAlphabet; trivial
-  m := fun _ _ _ _ => ⟨!‹_›, (), by simp [condBranching], trivial⟩
-  u := fun _ _ _ l1 l2 hne _ => Or.inr (by simpa [condBranching] using hne)
-  r := fun _ _ _ _ _ => ⟨(), trivial⟩
-  f := fun _ _ _ _ _ _ => ⟨(), trivial, trivial⟩
-  d := fun _ _ _ _ _ _ => rfl
+  matching_dependent := fun _ _ _ hI => hI
+  conditional_partner := fun _ _ _ _ => ⟨!‹_›, (), by simp [condBranching], trivial⟩
+  distinct_enabled_independent_or_matching := fun _ _ _ l1 l2 hne _ =>
+    Or.inr (by simpa [condBranching] using hne)
+  backward_concurrency := fun _ _ _ _ _ => ⟨(), trivial⟩
+  forward_diamond := fun _ _ _ _ _ _ => ⟨(), trivial, trivial⟩
+  deterministic := fun _ _ _ _ _ _ => rfl
 
 example : ∃ (R : Type) (_ : Finite R) (l : LTS R Bool) (r : R) (φ : R → Unit),
-    IsLinearisation (B := condBranching) (I := fun (_ _ : Bool) => False) l condLTS r () φ :=
-  exists_finite_linearisation condSmurf (fun a b h => by
-    intro hI
-    exact hI) ()
+    Sequentialization condBranching (fun _ _ => False) l condLTS r () φ :=
+  exists_finite_sequentialization condSmurf ()
 
 end CslibTests

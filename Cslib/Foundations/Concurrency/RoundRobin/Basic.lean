@@ -6,22 +6,23 @@ Authors: Luc Edixhoven
 
 module
 
-public import Cslib.Foundations.Concurrency.Linearisation
 public import Cslib.Foundations.Concurrency.RoundRobin.PidScheduler
 public import Cslib.Foundations.Concurrency.RoundRobin.Scheduler
+public import Cslib.Foundations.Concurrency.Sequentialization
+public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Set.Finite.Basic
 public import Mathlib.Data.Set.Finite.Lattice
 public import Mathlib.Data.Finset.Lattice.Union
 
 /-!
-# Finite linearisations
+# Finite sequentializations
 
 This module assembles the round-robin construction into existence theorems.  A finitely branching
 LTS with finitely many states has a finite set of transition labels, so the scheduler of
 `Cslib.Foundations.Concurrency.RoundRobin.Scheduler` can be instantiated with an alphabet covering
-every transition.  The resulting linearisation has finitely many states, and composing it with
-theorem 18 (`linearisation_is_representative`) yields a finite linear LTS whose traces are
+every transition. The resulting sequentialization has finitely many states, and composing it with
+theorem 18 (`sequentialization_is_representative`) yields a finite sequential LTS whose traces are
 representative of the original traces.
 
 ## Main definitions
@@ -30,9 +31,9 @@ representative of the original traces.
 
 ## Main results
 
-* `exists_finite_linearisation`: a finite linearisation exists for every smurf LTS that has
-  finitely many states, finitely many outgoing labels, and whose matching branches are dependent.
-* `exists_finite_representative`: the same, composed with theorem 18, giving a finite linear LTS
+* `exists_finite_sequentialization`: a finite sequentialization exists for every smurf LTS that has
+  finitely many states and finitely many outgoing labels.
+* `exists_finite_representative`: the same, composed with theorem 18, giving a finite sequential LTS
   that represents every trace of the original up to an extra suffix and swaps of independent
   labels.
 
@@ -75,32 +76,31 @@ theorem mem_finiteAlphabet_toList (A : LTS State Label) [Finite State] [A.Finite
   Finset.mem_toList.mpr (mem_finiteAlphabet A h)
 
 /-- **Finite existence.** Every smurf LTS with finitely many states and finitely many outgoing
-labels has a linearisation with finitely many states, provided matching branches are never
-independent.  The witness is the round-robin scheduler over `finiteAlphabet A`. -/
-theorem exists_finite_linearisation {B : Branching Label} {I : Label → Label → Prop}
+labels has a sequentialization with finitely many states.
+The witness is the round-robin scheduler over `finiteAlphabet A`. -/
+theorem exists_finite_sequentialization {B : Branching Label} {I : Label → Label → Prop}
     [Independence I] {A : LTS State Label} [Finite State] [A.FinitelyBranching]
-    (hsmurf : Smurf A I B) (hno : ∀ a b, B.matching a b → ¬ I a b) (s₀ : State) :
+    (hsmurf : Smurf A I B) (s₀ : State) :
     ∃ (RState : Type (max u v)) (_ : Finite RState) (R : LTS RState Label) (r₀ : RState)
-      (φ : RState → State), IsLinearisation (B := B) (I := I) R A r₀ s₀ φ :=
+      (φ : RState → State), Sequentialization B I R A r₀ s₀ φ :=
   ⟨State × Queue (finiteAlphabet A).toList, inferInstance,
     scheduler (B := B) A (finiteAlphabet A).toList, (s₀, Queue.initial _), Prod.fst,
-    scheduler_isLinearisation hsmurf hno
+    scheduler_isSequentialization hsmurf
       (fun _ _ _ h => mem_finiteAlphabet_toList A h) s₀⟩
 
-/-- **Theorem 19.** Every smurf LTS with dependent matching branches, finitely many states, and
-finitely many outgoing labels has a finite linear LTS whose traces represent the original traces,
-up to an extra suffix and swaps of independent labels.
-This composes `exists_finite_linearisation` with
-theorem 18. -/
+/-- **Theorem 19.** Every smurf LTS with finitely many states and finitely many outgoing
+labels has a finite sequential LTS whose traces represent the original traces, up to an extra
+suffix and swaps of independent labels.
+This composes `exists_finite_sequentialization` with theorem 18. -/
 theorem exists_finite_representative {B : Branching Label} {I : Label → Label → Prop}
     [Independence I] {A : LTS State Label} [Finite State] [A.FinitelyBranching]
-    (hsmurf : Smurf A I B) (hno : ∀ a b, B.matching a b → ¬ I a b)
-    (s₀ : State) :
+    (hsmurf : Smurf A I B) (s₀ : State) :
     ∃ (RState : Type (max u v)) (_ : Finite RState) (R : LTS RState Label) (r₀ : RState),
-      IsRepresentative I (R.traces r₀) (A.traces s₀) := by
-  obtain ⟨RState, hfin, R, r₀, φ, hlin⟩ := exists_finite_linearisation hsmurf hno s₀
+      @IsCofinalFor _ (tracePrefixLE I) (A.traces s₀) (R.traces r₀) := by
+  obtain ⟨RState, hfin, R, r₀, φ, hsequentialization⟩ :=
+    exists_finite_sequentialization hsmurf s₀
   exact ⟨RState, hfin, R, r₀,
-    linearisation_is_representative R A hsmurf hno r₀ s₀ φ hlin⟩
+    sequentialization_is_representative R A hsmurf r₀ s₀ φ hsequentialization⟩
 
 /-- **Theorem 19, participation form.** Round-robin scheduling of the active processes
 gives a finite representative. The ambient process type can be infinite. -/
@@ -113,7 +113,7 @@ theorem exists_finite_representative_of_participation {B : Branching Label}
     (hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂))
     (s₀ : State) :
     ∃ (RState : Type (max u v)) (_ : Finite RState) (R : LTS RState Label) (r₀ : RState),
-      IsRepresentative I (R.traces r₀) (A.traces s₀) :=
+      @IsCofinalFor _ (tracePrefixLE I) (A.traces s₀) (R.traces r₀) :=
   by
     classical
     let active := ((finiteAlphabet A).biUnion pn).toList
@@ -128,11 +128,11 @@ theorem exists_finite_representative_of_participation {B : Branching Label}
         (Finset.mem_biUnion.mpr ⟨a, mem_finiteAlphabet A ha, hp⟩)
       obtain ⟨i, hi⟩ := List.mem_iff_get.mp hmem
       exact ⟨⟨i⟩, Finset.mem_toList.mpr (Finset.mem_univ _), by simpa only [uses, hi] using hp⟩
-    have hlin := pidScheduler_isLinearisation (uses := uses) (ids := ids) hsmurf cover
+    have hsequentialization :=
+      pidScheduler_isSequentialization (uses := uses) (ids := ids) hsmurf cover
       (fun hi hp => Finset.disjoint_left.mp (hpn₁ _ _ hi) hp)
       (fun hm hp => by simpa only [uses, ← hpn₂ _ _ hm] using hp) s₀
     exact ⟨State × Queue ids, inferInstance, pidScheduler A uses ids, (s₀, Queue.initial ids),
-      linearisation_is_representative _ A hsmurf (matching_not_independent hpn₀ hpn₁ hpn₂)
-        _ s₀ Prod.fst hlin⟩
+      sequentialization_is_representative _ A hsmurf _ s₀ Prod.fst hsequentialization⟩
 
 end Cslib.Concurrency.RoundRobin

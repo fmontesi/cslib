@@ -10,13 +10,13 @@ public import Cslib.Init
 public import Mathlib.Data.List.Permutation
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Basic.Finite.Prod
+public import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Round-robin queues
 
 This module contains the list-theoretic core of the round-robin scheduler that witnesses the
-finite existence of linearisations of smurf LTSs.  A queue is a permutation of a finite alphabet
+finite existence of sequentializations of smurf LTSs. A queue is a permutation of a finite alphabet
 of labels; the scheduler always executes the first enabled label of the current ordering and then
 rotates the queue so that the executed label moves to the end, behind the disabled labels that
 were skipped before it.

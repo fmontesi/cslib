@@ -6,7 +6,7 @@ Authors: Luc Edixhoven
 
 module
 
-public import Cslib.Foundations.Concurrency.Linearisation
+public import Cslib.Foundations.Concurrency.Sequentialization
 public import Cslib.Foundations.Concurrency.RoundRobin.Queue
 
 /-!
@@ -47,22 +47,24 @@ theorem exists_step {x : State × Queue ids} {k : Entry} (hk : k ∈ ids) (hr : 
   obtain ⟨a, t, ha, hp⟩ := realise j hj
   exact ⟨a, (t, Queue.rotateQueue x.2 pre post j d), ha, pre, j, post, sel, hp, rfl⟩
 
-/-- The scheduler is linear if permitted labels include their matching partners and distinct
+/-- The scheduler is sequential if permitted labels include their matching partners and distinct
 enabled labels permitted by a common entry match. -/
-theorem isLinear (hs : Smurf A I B)
+theorem isSequential (hs : Smurf A I B)
     (partner : ∀ {k a b}, permits k a → B.matching a b → permits k b)
     (distinct : ∀ {s a b t u k}, A.Tr s a t → A.Tr s b u → a ≠ b →
       permits k a → permits k b → B.matching a b) :
-    IsLinear (B := B) (entryScheduler A ids ready permits) := by
+    Sequential B (entryScheduler A ids ready permits) := by
   constructor
-  · rintro x a y ⟨ha, pre, k, post, sel, hka, _⟩
+  case nonconditional_or_matching =>
+    rintro x a y ⟨ha, pre, k, post, sel, hka, _⟩
     by_cases hc : B.conditional a
-    · obtain ⟨b, t, hm, hb⟩ := hs.m _ _ _ ⟨hc, ha⟩
+    · obtain ⟨b, t, hm, hb⟩ := hs.conditional_partner _ _ _ ⟨hc, ha⟩
       have d := (Queue.select?_eq_some_spec _ sel).1
       exact Or.inr ⟨b, (t, Queue.rotateQueue x.2 pre post k d),
         ⟨hb, pre, k, post, sel, partner hka hm, rfl⟩, hm⟩
     · exact Or.inl hc
-  · rintro x a b y z ⟨⟨ha, _, k, _, sel, hka, _⟩, ⟨hb, _, j, _, sel', hjb, _⟩, hne⟩
+  case distinct_labels_match =>
+    rintro x a b y z ⟨⟨ha, _, k, _, sel, hka, _⟩, ⟨hb, _, j, _, sel', hjb, _⟩, hne⟩
     obtain ⟨_, rfl, _⟩ := Queue.select?_unique _ sel sel'
     exact distinct ha hb hne hka hjb
 
@@ -74,7 +76,7 @@ theorem rank_decrease (hs : Smurf A I B) {x y : State × Queue ids} {a b : Label
     A.HasOutLabel y.1 a ∧ Queue.rank k y.2.val < Queue.rank k x.2.val := by
   obtain ⟨t, ha⟩ := enabled
   obtain ⟨hb, pre, j, post, sel, hjb, rot⟩ := step
-  obtain ⟨t', _, ha'⟩ := hs.f _ _ _ _ _ ⟨hi, ha, hb⟩
+  obtain ⟨t', _, ha'⟩ := hs.forward_diamond _ _ _ _ _ ⟨hi, ha, hb⟩
   refine ⟨⟨t', ha'⟩, ?_⟩
   rw [rot]
   exact Queue.rank_lt_of_select sel ((Queue.perm _).mem_iff.mpr hk) hr (fun e => hkb (e ▸ hjb))
@@ -91,11 +93,11 @@ theorem rank_bound (hs : Smurf A I B) {k : Entry} {a : Label} (hk : k ∈ ids)
 
 end entryScheduler
 
-/-- The entry scheduler linearises a SMuRF system when its permitted labels satisfy the
+/-- The entry scheduler sequentializes a SMuRF system when its permitted labels satisfy the
 branching conditions and each ready entry permits an enabled step. For each enabled label,
 coverage supplies one queued entry that is ready wherever that label is enabled and excludes
 every label independent of it. Its rank bounds the time spent waiting on an independent cycle. -/
-theorem entryScheduler_isLinearisation
+theorem entryScheduler_isSequentialization
     {A : LTS State Label} {ids : List Entry} {ready : State → Entry → Bool}
     {permits : Entry → Label → Prop} {I : Label → Label → Prop} [Independence I]
     {B : Branching Label} (hs : Smurf A I B)
@@ -105,10 +107,15 @@ theorem entryScheduler_isLinearisation
     (realise : ∀ s k, ready s k → ∃ a t, A.Tr s a t ∧ permits k a)
     (cover : ∀ {s a t}, A.Tr s a t → ∃ k ∈ ids,
       (∀ u, A.HasOutLabel u a → ready u k) ∧ (∀ b, I a b → ¬ permits k b))
-    (s₀ : State) : IsLinearisation (B := B) (I := I) (entryScheduler A ids ready permits) A
+    (s₀ : State) : Sequentialization B I (entryScheduler A ids ready permits) A
       (s₀, Queue.initial ids) s₀ Prod.fst := by
-  refine ⟨entryScheduler.isLinear hs (fun h => partner h) (fun ha hb => distinct ha hb),
-    rfl, fun _ _ _ h => h.1, ?_, ?_⟩
+  refine {
+    sequential := entryScheduler.isSequential hs (fun h => partner h) (fun ha hb => distinct ha hb)
+    map_initial := rfl
+    map_step := fun {_ _} hrel _ y htr => ⟨y.1, hrel ▸ htr.1, rfl⟩
+    map_terminal := ?_
+    cycle_dependency := ?_
+  }
   · intro x terminal a t ha
     obtain ⟨k, hk, hr, _⟩ := cover ha
     obtain ⟨b, y, step⟩ := entryScheduler.exists_step (x := x) hk (hr _ ⟨t, ha⟩) (realise x.1)

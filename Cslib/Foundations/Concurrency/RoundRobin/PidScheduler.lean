@@ -38,17 +38,18 @@ variable {uses : Pid → Label → Prop}
 
 /-- Coverage needs only one queued participant per enabled action. The queue may use any
 finite enumeration of the active process names. -/
-theorem pidScheduler_isLinearisation (hs : Smurf A I B)
+theorem pidScheduler_isSequentialization (hs : Smurf A I B)
     (cover : ∀ {s a t}, A.Tr s a t → ∃ p ∈ ids, uses p a)
     (hdis : ∀ {p a b}, I a b → uses p a → ¬ uses p b)
     (hmatch : ∀ {p a b}, B.matching a b → uses p a → uses p b)
-    (s₀ : State) : IsLinearisation (B := B) (I := I) (pidScheduler A uses ids) A
+    (s₀ : State) : Sequentialization B I (pidScheduler A uses ids) A
       (s₀, Queue.initial ids) s₀ Prod.fst := by
   classical
-  refine entryScheduler_isLinearisation hs ?_ ?_ ?_ ?_ s₀
+  refine entryScheduler_isSequentialization hs ?_ ?_ ?_ ?_ s₀
   · exact fun hpa hm => hmatch hm hpa
   · intro s a b t u p ha hb hne hpa hpb
-    exact (hs.u _ _ _ _ _ hne ⟨ha, hb⟩).resolve_left (fun hi => hdis hi hpa hpb)
+    exact (hs.distinct_enabled_independent_or_matching _ _ _ _ _ hne ⟨ha, hb⟩).resolve_left
+      (fun hi => hdis hi hpa hpb)
   · exact fun _ _ hk => of_decide_eq_true hk
   · intro s a t ha
     obtain ⟨p, hp, hpa⟩ := cover ha

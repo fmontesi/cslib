@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Luc. All rights reserved.
+Copyright (c) 2026 Luc Edixhoven. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Luc
+Authors: Luc Edixhoven
 -/
 
 module
@@ -146,9 +146,10 @@ def toLanguage (T : TraceLanguage I) : Set (List α) :=
 
 end TraceLanguage
 
-/-- `A` represents `B` if every word in `B` extends to a word equivalent under `I`
-to some word in `A`. -/
-def IsRepresentative {α : Type*} (I : α → α → Prop) (A B : Set (List α)) :=
-  ∀ w ∈ B, ∃ v, ∃ u ∈ A, List.PermUpTo I (w ++ v) u
+/-- The prefix relation on words up to swaps permitted by `I`. A word is below another
+if it can be extended by a suffix and then rearranged by permitted swaps to give the other word. -/
+@[instance_reducible]
+def tracePrefixLE {α : Type*} (I : α → α → Prop) : LE (List α) where
+  le w u := ∃ v, List.PermUpTo I (w ++ v) u
 
 end Cslib.Concurrency

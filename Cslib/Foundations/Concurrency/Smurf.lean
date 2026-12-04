@@ -1,15 +1,13 @@
 /-
-Copyright (c) 2026 Luc. All rights reserved.
+Copyright (c) 2026 Luc Edixhoven. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Luc
+Authors: Luc Edixhoven
 -/
 
 module
 
-public import Cslib.Foundations.Semantics.LTS.Bisimulation
 public import Cslib.Foundations.Concurrency.Basic
-import Cslib.Foundations.Relation.Confluence
-import Mathlib.Data.List.Basic
+public import Cslib.Foundations.Semantics.LTS.Basic
 
 /-! Luc's playground
   With help from DeepSeek-V4.1-Flash-1017.
@@ -18,10 +16,6 @@ import Mathlib.Data.List.Basic
 @[expose] public section
 
 namespace Cslib.Concurrency
-
-/-- Placeholder for the alphabet sanity condition. Currently every label type satisfies it. -/
-def SaneAlphabet (_ : Type*) : Prop :=
-  true
 
 /-- Conditional labels and the symmetric relation pairing alternative branches. -/
 structure Branching (α : Type*) where
@@ -38,27 +32,26 @@ attribute [instance] Branching.symm
 
 variable {State Label : Type*}
 
-/-- A deterministic LTS with paired conditional branches, where independent steps commute
+/-- A deterministic LTS where independent steps commute, matching branches are dependent,
 and distinct enabled labels are independent or matching. -/
 structure Smurf (lts : LTS State Label) (I : Label → Label → Prop) [Independence I]
     (B : Branching Label) where
-  -- labelling alphabet should be sane
-  s : SaneAlphabet Label
-  -- conditionals should come in matching sets
-  m : ∀ s s₁ l₁, B.conditional l₁ ∧ lts.Tr s l₁ s₁ →
+  /-- Matching labels are never independent. -/
+  matching_dependent : ∀ a b, B.matching a b → ¬ I a b
+  /-- Every enabled conditional label has an enabled matching partner. -/
+  conditional_partner : ∀ s s₁ l₁, B.conditional l₁ ∧ lts.Tr s l₁ s₁ →
     ∃ l₂ s₂, B.matching l₁ l₂ ∧ lts.Tr s l₂ s₂
-  -- no local concurrency
-  -- distinct pairs of outgoing transitions are either independent or part of a matching set
-  u : ∀ s s₁ s₂ l₁ l₂, l₁ ≠ l₂ → lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
-    I l₁ l₂ ∨ B.matching l₁ l₂
-  -- backward concurrency
-  r : ∀ s s₁ l₁ l₂, I l₁ l₂ ∧ lts.MTr s [l₁, l₂] s₁ →
+  /-- Distinct labels enabled at the same state are independent or matching. -/
+  distinct_enabled_independent_or_matching : ∀ s s₁ s₂ l₁ l₂, l₁ ≠ l₂ →
+    lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ → I l₁ l₂ ∨ B.matching l₁ l₂
+  /-- If two independent labels execute in sequence, the second is enabled at the start. -/
+  backward_concurrency : ∀ s s₁ l₁ l₂, I l₁ l₂ ∧ lts.MTr s [l₁, l₂] s₁ →
     ∃ s₂, lts.Tr s l₂ s₂
-  -- forward concurrency (diamond)
-  f : ∀ s s₁ s₂ l₁ l₂, I l₁ l₂ ∧ lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
+  /-- Two independent steps enabled at the same state can run in either order to a common state. -/
+  forward_diamond : ∀ s s₁ s₂ l₁ l₂, I l₁ l₂ ∧ lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
     ∃ s₃, lts.Tr s₁ l₂ s₃ ∧ lts.Tr s₂ l₁ s₃
-  -- the LTS is deterministic
-  d : ∀ s s₁ s₂ l, lts.Tr s l s₁ → lts.Tr s l s₂ → s₁ = s₂
+  /-- A state and label determine at most one successor. -/
+  deterministic : ∀ s s₁ s₂ l, lts.Tr s l s₁ → lts.Tr s l s₂ → s₁ = s₂
 
 /-- `Smurf` is a `Prop`-valued structure, hence it is the conjunction of its six fields.  This
 characterisation exposes the fields to type class search, which cannot look inside a structure,
@@ -66,7 +59,7 @@ and is what makes `Smurf.decidableSmurf` possible. -/
 theorem Smurf_iff {lts : LTS State Label} {I : Label → Label → Prop} [Independence I]
     {B : Branching Label} :
     Smurf lts I B ↔
-      SaneAlphabet Label ∧
+      (∀ a b, B.matching a b → ¬ I a b) ∧
       (∀ s s₁ l₁, B.conditional l₁ ∧ lts.Tr s l₁ s₁ →
         ∃ l₂ s₂, B.matching l₁ l₂ ∧ lts.Tr s l₂ s₂) ∧
       (∀ s s₁ s₂ l₁ l₂, l₁ ≠ l₂ → lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
@@ -76,21 +69,18 @@ theorem Smurf_iff {lts : LTS State Label} {I : Label → Label → Prop} [Indepe
       (∀ s s₁ s₂ l₁ l₂, I l₁ l₂ ∧ lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
         ∃ s₃, lts.Tr s₁ l₂ s₃ ∧ lts.Tr s₂ l₁ s₃) ∧
       (∀ s s₁ s₂ l, lts.Tr s l s₁ → lts.Tr s l s₂ → s₁ = s₂) := by
-  refine ⟨fun h => ⟨h.s, h.m, h.u, h.r, h.f, h.d⟩, ?_⟩
+  refine ⟨fun h => ⟨h.matching_dependent, h.conditional_partner,
+    h.distinct_enabled_independent_or_matching, h.backward_concurrency, h.forward_diamond,
+    h.deterministic⟩, ?_⟩
   rintro ⟨s, m, u, r, f, d⟩
   exact ⟨s, m, u, r, f, d⟩
-
-/-- `SaneAlphabet` is a `def` for `True`, but instance search does not unfold it. -/
-instance instDecidableSaneAlphabet : Decidable (SaneAlphabet Label) :=
-  decidable_of_iff True (by simp [SaneAlphabet])
 
 /-- Multistep transitions are decidable when states are finite and single steps are, since the
 intermediate states of the existential in `LTS.MTr.cons_iff` can be enumerated.  This is also
 useful beyond `Smurf`: it makes the fields about `LTS.MTr` decidable. -/
 instance decidableMTr {lts : LTS State Label} [Fintype State] [DecidableEq State]
-    [∀ (s : State) (l : Label) (s' : State), Decidable (lts.Tr s l s')] :
-    ∀ (u : List Label) (s t : State), Decidable (lts.MTr s u t) := by
-  intro u
+    [∀ (s : State) (l : Label) (s' : State), Decidable (lts.Tr s l s')] (u : List Label) :
+    ∀ (s t : State), Decidable (lts.MTr s u t) := by
   induction u with
   | nil =>
     exact fun s t => decidable_of_iff (s = t) (LTS.MTr.nil_iff (lts := lts) s t).symm
@@ -111,6 +101,7 @@ instance decidableSmurf {lts : LTS State Label} {I : Label → Label → Prop} [
     [∀ (s : State) (l : Label) (s' : State), Decidable (lts.Tr s l s')]
     [DecidableRel I] [DecidablePred B.conditional] [DecidableRel B.matching] :
     Decidable (Smurf lts I B) := by
+  haveI : Decidable (∀ a b, B.matching a b → ¬ I a b) := inferInstance
   haveI : Decidable (∀ s s₁ l₁, B.conditional l₁ ∧ lts.Tr s l₁ s₁ →
       ∃ l₂ s₂, B.matching l₁ l₂ ∧ lts.Tr s l₂ s₂) := inferInstance
   haveI : Decidable (∀ s s₁ s₂ l₁ l₂, l₁ ≠ l₂ → lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
@@ -150,9 +141,9 @@ private lemma projectTrace_eq_nil {u : List Label} {p : Pid}
 /-! ### Trace equivalence
 
 Independent adjacent labels can be exchanged inside an execution, using backward
-concurrency (`Smurf.r`) to bring the second one forward, forward concurrency
-(`Smurf.f`) to compare the two orders, and determinism (`Smurf.d`) to identify the
-targets.  Consequently an execution is determined by its *trace*, i.e. by its label
+concurrency (`Smurf.backward_concurrency`) to bring the second one forward, the forward diamond
+(`Smurf.forward_diamond`) to compare the two orders, and determinism (`Smurf.deterministic`) to
+identify the targets. Consequently an execution is determined by its *trace*, i.e. by its label
 list up to `List.PermUpTo I`. -/
 
 omit [DecidableEq Pid] in
@@ -165,10 +156,10 @@ private lemma mtr_swap_indep (h : Smurf lts I B) {a b : Label} (hab : I a b)
   obtain ⟨s₃, htrb, hγ⟩ := LTS.MTr.cons_iff.mp hm''
   -- `b` is available before `a`
   have h2 : lts.MTr s₁ [a, b] s₃ := .stepL htra (.stepL htrb .refl)
-  obtain ⟨s₂', htrb'⟩ := h.r s₁ s₃ a b ⟨hab, h2⟩
+  obtain ⟨s₂', htrb'⟩ := h.backward_concurrency s₁ s₃ a b ⟨hab, h2⟩
   -- the forward diamond compares the two orders
-  obtain ⟨s₃', hb, ha⟩ := h.f s₁ s₂ s₂' a b ⟨hab, htra, htrb'⟩
-  have hEq : s₃' = s₃ := h.d s₂ s₃' s₃ b hb htrb
+  obtain ⟨s₃', hb, ha⟩ := h.forward_diamond s₁ s₂ s₂' a b ⟨hab, htra, htrb'⟩
+  have hEq : s₃' = s₃ := h.deterministic s₂ s₃' s₃ b hb htrb
   subst hEq
   exact LTS.MTr.comp lts hα (.stepL htrb' (.stepL ha hγ))
 
@@ -211,7 +202,7 @@ lemma diamond_label_trace
     | cons a t' ih =>
       obtain ⟨s₁, ha, ht'⟩ := LTS.MTr.cons_iff.mp ht
       have ha_ind : I a l := hind a List.mem_cons_self
-      obtain ⟨s₂, hl₁, ha₂⟩ := h.f s s₁ sₗ a l ⟨ha_ind, ha, hl⟩
+      obtain ⟨s₂, hl₁, ha₂⟩ := h.forward_diamond s s₁ sₗ a l ⟨ha_ind, ha, hl⟩
       obtain ⟨sₗₜ, htail⟩ := ih s₁ s₂ sₜ hl₁ ht' fun m hm => hind m (List.mem_cons_of_mem a hm)
       exact ⟨sₗₜ, .stepL ha₂ htail⟩
 
@@ -226,10 +217,8 @@ lemma permUpTo_move_front {I : Label → Label → Prop} {a : Label} {u : List L
       (.swap b a _ (Or.inl (hind b List.mem_cons_self)))
 
 /-- Swap two blocks of pairwise independent labels. -/
-lemma permUpTo_append_comm {I : Label → Label → Prop} [Independence I] :
-    ∀ u v : List Label,
-      (∀ a ∈ u, ∀ b ∈ v, I a b) → List.PermUpTo I (u ++ v) (v ++ u) := by
-  intro u v hind
+lemma permUpTo_append_comm {I : Label → Label → Prop} [Independence I] (u v : List Label)
+    (hind : ∀ a ∈ u, ∀ b ∈ v, I a b) : List.PermUpTo I (u ++ v) (v ++ u) := by
   induction u with
   | nil => simp [List.PermUpTo.refl]
   | cons a u ih =>
@@ -258,7 +247,7 @@ lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
     obtain ⟨sb, hb, hw⟩ := LTS.MTr.cons_iff.mp hw
     by_cases hab : I a b
     -- if `a` is independent of `b`
-    · obtain ⟨sab, _, ha'⟩ := h.f s sa sb a b ⟨hab, ha, hb⟩
+    · obtain ⟨sab, _, ha'⟩ := h.forward_diamond s sa sb a b ⟨hab, ha, hb⟩
       -- commute by diamond, then apply induction hypothesis to `a` and tail `w`
       rcases ih ha' hw with hind | ⟨p, c, r, heq, hind, hlast⟩
       -- if these are independent, then so are `a` and `b :: w`
@@ -271,7 +260,8 @@ lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
     · refine Or.inr ⟨[], b, w, rfl, by simp, ?_⟩
       by_cases heq : a = b
       · exact Or.inl heq
-      · exact Or.inr ((h.u s sa sb a b heq ⟨ha, hb⟩).resolve_left hab)
+      · exact Or.inr
+          ((h.distinct_enabled_independent_or_matching s sa sb a b heq ⟨ha, hb⟩).resolve_left hab)
 
 -- two traces from the same state will either fully commute, or result in a match or an equality
 omit [DecidableEq Pid] in
@@ -314,26 +304,23 @@ private lemma permupto_equiv_proj
     (I : Label → Label → Prop)
     [Independence I]
     (hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂))
-  :
-    ∀ (t₁ t₂ : List Label) (p : Pid),
-    List.PermUpTo I t₁ t₂ → ProjectTrace (pn := pn) t₁ p = ProjectTrace (pn := pn) t₂ p
-  := by
-    intro t₁ t₂ p hp
-    -- independence ensures that `p` observes at most one label of an independent pair,
-    -- so swapping such a pair does not change the projection
-    induction hp with
-    | nil => rfl
-    | cons a _ ih =>
-      simp only [ProjectTrace, List.filter_cons] at ih ⊢
-      rw [ih]
-    | swap a b w hI =>
-      have hind : I a b := hI.elim id fun h => Std.Symm.symm (r := I) (a := b) (b := a) h
-      simp only [ProjectTrace, List.filter_cons]
-      by_cases ha : p ∈ pn a
-      · have hb : p ∉ pn b := fun hb => Finset.disjoint_left.mp (hpn₁ a b hind) ha hb
-        simp [ha, hb]
-      · by_cases hb : p ∈ pn b <;> simp [ha, hb]
-    | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+    (t₁ t₂ : List Label) (p : Pid) (hp : List.PermUpTo I t₁ t₂) :
+    ProjectTrace (pn := pn) t₁ p = ProjectTrace (pn := pn) t₂ p := by
+  -- independence ensures that `p` observes at most one label of an independent pair,
+  -- so swapping such a pair does not change the projection
+  induction hp with
+  | nil => rfl
+  | cons a _ ih =>
+    simp only [ProjectTrace, List.filter_cons] at ih ⊢
+    rw [ih]
+  | swap a b w hI =>
+    have hind : I a b := hI.elim id fun h => Std.Symm.symm (r := I) (a := b) (b := a) h
+    simp only [ProjectTrace, List.filter_cons]
+    by_cases ha : p ∈ pn a
+    · have hb : p ∉ pn b := fun hb => Finset.disjoint_left.mp (hpn₁ a b hind) ha hb
+      simp [ha, hb]
+    · by_cases hb : p ∈ pn b <;> simp [ha, hb]
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
 -- helper lemma for the prefix case, using PermUpTo to shift equal labels to the front
 private lemma prefix_or_projected_match
@@ -346,7 +333,8 @@ private lemma prefix_or_projected_match
     (hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂))
     (hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂))
     (h : Smurf lts I B)
-  : ∀ (s s₁ s₂ : State) (t₁ t₂ : List Label) (p : Pid),
+    (s s₁ s₂ : State) (t₁ t₂ : List Label) (p : Pid)
+  :
   (lts.MTr s t₁ s₁ ∧ lts.MTr s t₂ s₂) →
   (
     ProjectTrace (pn := pn) t₁ p <+: ProjectTrace (pn := pn) t₂ p
@@ -360,7 +348,6 @@ private lemma prefix_or_projected_match
     )
   )
   := by
-    intro s s₁ s₂ t₁ t₂ p
     -- induction on combined length of t₁ and t₂
     induction hn : t₁.length + t₂.length using Nat.strong_induction_on generalizing
         s s₁ s₂ t₁ t₂ p with
@@ -421,7 +408,7 @@ private lemma prefix_or_projected_match
           ∧ lts.MTr sₓ (u₁ ++ v₁) s₁ ∧ lts.MTr sₓ (u₂ ++ v₂) s₂ := by
         obtain ⟨sₓ, hx, hx₁⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hp₁ hm.left)
         obtain ⟨sₓ', hx', hx₂⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hp₂ hm.right)
-        rw [← h.d s sₓ sₓ' x₁ hx hx'] at hx₂
+        rw [← h.deterministic s sₓ sₓ' x₁ hx hx'] at hx₂
         exact ⟨sₓ, hx, hx₁, hx₂⟩
       -- apply induction hypothesis to now shorter tails u₁ ++ v₁, u₂ ++ v₂
       have hlen : (u₁ ++ v₁).length + (u₂ ++ v₂).length < n + 1 := by
@@ -461,9 +448,9 @@ theorem if_smurf_then_traces
     {hpn₀ : ∀ l, (pn l).Nonempty}
     {hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂)}
     {hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂)}
-    (h : Smurf lts I B) :
-  ∀ {s : State} {t₁ t₂ : List Label} {p : Pid},
-    t₁ ∈ lts.traces s ∧ t₂ ∈ lts.traces s →
+    (h : Smurf lts I B)
+    (s : State) (t₁ t₂ : List Label) (p : Pid)
+    (ht₁ : t₁ ∈ lts.traces s) (ht₂ : t₂ ∈ lts.traces s) :
     (
       ProjectTrace (pn := pn) t₁ p <+: ProjectTrace (pn := pn) t₂ p
       ∨
@@ -478,15 +465,15 @@ theorem if_smurf_then_traces
             ∧ ProjectTrace (pn := pn) t₁' q = ProjectTrace (pn := pn) t₂' q
           )
       )
-    )
-  := by
-    rintro s t₁ t₂ p ⟨⟨s₁, ht₁⟩, ⟨s₂, ht₂⟩⟩
-    rcases prefix_or_projected_match hpn₀ hpn₁ hpn₂ h s s₁ s₂ t₁ t₂ p ⟨ht₁, ht₂⟩ with
-      h₁ | h₂ | ⟨q, u, a, b, v₁, v₂, h₁, h₂, hm⟩
-    · exact Or.inl h₁
-    · exact Or.inr (Or.inl h₂)
-    · obtain ⟨l, hl, hpl⟩ := lift_projected_action h₁
-      obtain ⟨r, hr, hpr⟩ := lift_projected_action h₂
-      exact Or.inr (Or.inr ⟨q, l, r, a, b, hl, hr, hm, hpl.trans hpr.symm⟩)
+    ) := by
+  obtain ⟨s₁, hs₁⟩ := ht₁
+  obtain ⟨s₂, hs₂⟩ := ht₂
+  rcases prefix_or_projected_match hpn₀ hpn₁ hpn₂ h s s₁ s₂ t₁ t₂ p ⟨hs₁, hs₂⟩ with
+    h₁ | h₂ | ⟨q, u, a, b, v₁, v₂, h₁, h₂, hm⟩
+  · exact Or.inl h₁
+  · exact Or.inr (Or.inl h₂)
+  · obtain ⟨l, hl, hpl⟩ := lift_projected_action h₁
+    obtain ⟨r, hr, hpr⟩ := lift_projected_action h₂
+    exact Or.inr (Or.inr ⟨q, l, r, a, b, hl, hr, hm, hpl.trans hpr.symm⟩)
 
 end Cslib.Concurrency
