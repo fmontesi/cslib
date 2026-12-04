@@ -48,28 +48,28 @@ inductive Network.TrLabel Pid Var Val FunId SelLabel
 variable [DecidableEq Pid]
 
 /-- Symbolic transition relation for networks. -/
-inductive Network.Tr :
+inductive Network.Tr (defs : Process.Defs Pid Var Val FunId SelLabel ProcName) :
     Network Pid Var Val FunId SelLabel ProcName → TrLabel Pid Var Val FunId SelLabel →
     Network Pid Var Val FunId SelLabel ProcName → Prop
   | local
-    (hμ : μ.isInternal) (htr : Process.lts.Tr (n p) μ prP)
+    (hμ : μ.isInternal) (htr : (Process.lts defs).Tr (n p) μ prP)
     (hn' : n' = n[p := prP]) :
-    Tr n (TrLabel.local p μ) n'
+    Tr defs n (TrLabel.local p μ) n'
   | com
-    (hsend : Process.lts.Tr (n p) (.sendValue q e) prP)
-    (hrecv : Process.lts.Tr (n q) (.recvValue p x) prQ)
+    (hsend : (Process.lts defs).Tr (n p) (.sendValue q e) prP)
+    (hrecv : (Process.lts defs).Tr (n q) (.recvValue p x) prQ)
     (hn' : n' = n[p := prP][q := prQ]) :
-    Tr n (TrLabel.com p e q x) n'
+    Tr defs n (TrLabel.com p e q x) n'
   | sel
-    (hsend : Process.lts.Tr (n p) (.sendLabel q l) prP)
-    (hrecv : Process.lts.Tr (n q) (.recvLabel p l) prQ)
+    (hsend : (Process.lts defs).Tr (n p) (.sendLabel q l) prP)
+    (hrecv : (Process.lts defs).Tr (n q) (.recvLabel p l) prQ)
     (hn' : n' = n[p := prP][q := prQ]) :
-    Tr n (TrLabel.sel p q l) n'
+    Tr defs n (TrLabel.sel p q l) n'
 
-/-- Symbolic LTS of networks. -/
-def Network.lts :
+/-- Symbolic LTS of networks. All processes share the procedure definitions. -/
+def Network.lts (defs : Process.Defs Pid Var Val FunId SelLabel ProcName := fun _ _ => none) :
     LTS (Network Pid Var Val FunId SelLabel ProcName) (TrLabel Pid Var Val FunId SelLabel) :=
-  ⟨Network.Tr⟩
+  ⟨Network.Tr defs⟩
 
 /-! ## Stores, evaluation, and concrete semantics of networks -/
 
@@ -91,41 +91,43 @@ inductive Cfg.TrLabel Pid Val SelLabel
   | sel (p : Pid) (q : Pid) (l : SelLabel)
 
 /-- Transition relation for network configurations. -/
-inductive Cfg.Tr [DecidableEq Var] (isTrue : Val → Bool) (Eval : FunCallEval FunId Val) :
+inductive Cfg.Tr [DecidableEq Var] (isTrue : Val → Bool) (Eval : FunCallEval FunId Val)
+    (defs : Process.Defs Pid Var Val FunId SelLabel ProcName) :
     Cfg Pid Var Val FunId SelLabel ProcName → Cfg.TrLabel Pid Val SelLabel →
     Cfg Pid Var Val FunId SelLabel ProcName → Prop where
   -- Internal actions
   | assign
-    (htr : Network.lts.Tr cfg.net (.local p (.assign x e)) cfg'.net)
+    (htr : (Network.lts defs).Tr cfg.net (.local p (.assign x e)) cfg'.net)
     (heval : Eval.EvalExpr (cfg.store p) e v)
     (hstore : cfg'.store = cfg.store[(p, x) := v]) :
-    Tr isTrue Eval cfg (Cfg.TrLabel.local p) cfg'
+    Tr isTrue Eval defs cfg (Cfg.TrLabel.local p) cfg'
   | condThen
-    (htr : Network.lts.Tr cfg.net (.local p (.condThen e)) cfg'.net)
+    (htr : (Network.lts defs).Tr cfg.net (.local p (.condThen e)) cfg'.net)
     (heval : Eval.EvalExpr (cfg.store p) e v)
     (hguard : isTrue v)
     (hstore : cfg'.store = cfg.store) :
-    Tr isTrue Eval cfg (Cfg.TrLabel.local p) cfg'
+    Tr isTrue Eval defs cfg (Cfg.TrLabel.local p) cfg'
   | condElse
-    (htr : Network.lts.Tr cfg.net (.local p (.condElse e)) cfg'.net)
+    (htr : (Network.lts defs).Tr cfg.net (.local p (.condElse e)) cfg'.net)
     (heval : Eval.EvalExpr (cfg.store p) e v)
     (hguard : ¬isTrue v)
     (hstore : cfg'.store = cfg.store) :
-    Tr isTrue Eval cfg (Cfg.TrLabel.local p) cfg'
+    Tr isTrue Eval defs cfg (Cfg.TrLabel.local p) cfg'
   -- Interactions
   | com
-    (htr : Network.lts.Tr cfg.net (.com p e q x) cfg'.net)
+    (htr : (Network.lts defs).Tr cfg.net (.com p e q x) cfg'.net)
     (heval : Eval.EvalExpr (cfg.store p) e v)
     (hstore : cfg'.store = cfg.store[(q, x) := v]) :
-    Tr isTrue Eval cfg (Cfg.TrLabel.com p q v) cfg'
+    Tr isTrue Eval defs cfg (Cfg.TrLabel.com p q v) cfg'
   | sel
-    (htr : Network.lts.Tr cfg.net (.sel p q l) cfg'.net)
+    (htr : (Network.lts defs).Tr cfg.net (.sel p q l) cfg'.net)
     (hstore : cfg'.store = cfg.store) :
-    Tr isTrue Eval cfg (Cfg.TrLabel.sel p q l) cfg'
+    Tr isTrue Eval defs cfg (Cfg.TrLabel.sel p q l) cfg'
 
 /-- LTS of network configurations. -/
-def Cfg.lts [DecidableEq Var] (isTrue : Val → Bool) (Eval : FunCallEval FunId Val) :
+def Cfg.lts [DecidableEq Var] (isTrue : Val → Bool) (Eval : FunCallEval FunId Val)
+    (defs : Process.Defs Pid Var Val FunId SelLabel ProcName := fun _ _ => none) :
     LTS (Cfg Pid Var Val FunId SelLabel ProcName) (Cfg.TrLabel Pid Val SelLabel) :=
-  ⟨Cfg.Tr isTrue Eval⟩
+  ⟨Cfg.Tr isTrue Eval defs⟩
 
 end Cslib.StatefulProcesses

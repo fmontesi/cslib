@@ -69,6 +69,24 @@ example : helloLts.Tr helloCfg (.com "p" "q" "Hello")
   simp only [Pi.zero_apply, helloCfg, HasSubstitution.subst]
   grind [helloNet]
 
+private def helloDefs : Process.Defs String String String String String String
+  | "send", [q] => some (`(SP| q ! "Hello"; 0))
+  | _, _ => none
+
+private def helloCallCfg : HelloCfg :=
+  { helloCfg with net := helloNet["p" := (Process.call "send" ["q"] : HelloProcess)] }
+
+/-- A call can communicate with its actual process argument in the first step. -/
+example : (Cfg.lts stringIsTrue HelloEval helloDefs).Tr helloCallCfg (.com "p" "q" "Hello")
+    (Cfg.mk 0 (helloCallCfg.store[("q", "x") := "Hello"])) := by
+  apply Cfg.Tr.com (heval := FunCallEval.EvalExpr.val) (hstore := rfl)
+  refine Network.Tr.com (prP := 0) (prQ := 0) ?_ ?_ ?_
+  · exact Process.Tr.call (proc := "send") (ps := ["q"]) rfl Process.Tr.pre
+  · exact Process.Tr.pre
+  · ext p
+    simp only [Pi.zero_apply, helloCallCfg, HasSubstitution.subst]
+    grind [helloNet]
+
 end Hello
 
 end CslibTests

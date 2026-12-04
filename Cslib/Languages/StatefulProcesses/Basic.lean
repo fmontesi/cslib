@@ -22,10 +22,8 @@ be later compiled to executable mainstream languages.
 
 ## Limitations
 
-The current formalisation does not cover process polymorphism (procedures do not take process
-parameters) nor general recursion (this is the tail-recursive fragment of Stateful Processes).
-For recursion, only the syntax is currently implemented. Its semantics will follow a similar
-approach to that for `CCS`.
+The current formalisation covers tail calls with process identifiers as arguments.
+As in CCS, a call inherits the transitions of its body from a procedure definition environment.
 
 ## Implementation notes
 
@@ -134,6 +132,11 @@ section Semantics
 
 /-! ## Semantics -/
 
+/-- Procedure definitions resolve a name and its actual process identifiers to a body.
+An undefined call is represented by `none`. -/
+abbrev Process.Defs (Pid Var Val FunId SelLabel ProcName : Type*) :=
+  ProcName → List Pid → Option (Process Pid Var Val FunId SelLabel ProcName)
+
 /-- Actions. -/
 inductive Act (Pid Var Val FunId SelLabel : Type*) where
   /-- Assign to `x` the result of evaluating `e`. -/
@@ -165,18 +168,20 @@ abbrev Prefix.toAct : Prefix Pid Var Val FunId SelLabel → Act Pid Var Val FunI
 
 /-- Symbolic transition relation for processes.
 Do not use this directly, use `Process.lts` instead. -/
-inductive Process.Tr :
+inductive Process.Tr (defs : Process.Defs Pid Var Val FunId SelLabel ProcName) :
     Process Pid Var Val FunId SelLabel ProcName → Act Pid Var Val FunId SelLabel →
-    Process Pid Var Val FunId SelLabel ProcName → Prop
-  | pre : Tr (pre prf pr) prf.toAct (pr)
-  | condThen : Tr (cond e pr₁ pr₂) (.condThen e) pr₁
-  | condElse : Tr (cond e pr₁ pr₂) (.condElse e) pr₂
-  | recvLabel (h : (l, pr) ∈ branches): Tr (recvLabel p branches) (.recvLabel p l) pr
+    Process Pid Var Val FunId SelLabel ProcName → Prop where
+  | pre : Tr defs (pre prf pr) prf.toAct pr
+  | condThen : Tr defs (cond e pr₁ pr₂) (.condThen e) pr₁
+  | condElse : Tr defs (cond e pr₁ pr₂) (.condElse e) pr₂
+  | recvLabel (h : (l, pr) ∈ branches) : Tr defs (recvLabel p branches) (.recvLabel p l) pr
+  | call (hdef : defs proc ps = some body) (htr : Tr defs body μ pr) :
+    Tr defs (call proc ps) μ pr
 
-/-- Symbolic LTS of processes. -/
-def Process.lts :
+/-- Symbolic LTS of processes. The default environment has no procedure definitions. -/
+def Process.lts (defs : Process.Defs Pid Var Val FunId SelLabel ProcName := fun _ _ => none) :
     LTS (Process Pid Var Val FunId SelLabel ProcName) (Act Pid Var Val FunId SelLabel) :=
-  ⟨Process.Tr⟩
+  ⟨Process.Tr defs⟩
 
 end Semantics
 
