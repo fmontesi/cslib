@@ -147,11 +147,11 @@ omit [DecidableEq Pid] in
 private lemma mtr_swap_indep (h : Smurf lts I B) {a b : Label} (hab : I a b)
     {α γ : List Label} {s t : State} (hm : lts.MTr s (α ++ a :: b :: γ) t) :
     lts.MTr s (α ++ b :: a :: γ) t := by
-  obtain ⟨s₁, hα, hm'⟩ := LTS.MTr.split hm
-  obtain ⟨s₂, htra, hm''⟩ := LTS.MTr.cons_iff.mp hm'
-  obtain ⟨s₃, htrb, hγ⟩ := LTS.MTr.cons_iff.mp hm''
+  obtain ⟨s₁, _, hm'⟩ := LTS.MTr.split hm
+  obtain ⟨_, _, hm''⟩ := LTS.MTr.cons_iff.mp hm'
+  obtain ⟨s₃, _, _⟩ := LTS.MTr.cons_iff.mp hm''
   -- `b` is available before `a`
-  have _ : lts.MTr s₁ [a, b] s₃ := .stepL htra (.stepL htrb .refl)
+  have _ : lts.MTr s₁ [a, b] s₃ := by grind [LTS.MTr.stepL, LTS.MTr.refl]
   grind [LTS.MTr.comp, LTS.MTr.stepL]
 
 omit [DecidableEq Pid] in
@@ -187,12 +187,7 @@ lemma diamond_label_trace
   := by
     induction t generalizing s sₗ sₜ with
     | nil => exact ⟨sₗ, .refl⟩
-    | cons a _ ih =>
-      obtain ⟨s₁, ha, ht'⟩ := LTS.MTr.cons_iff.mp ht
-      have ha_ind : I a l := by grind
-      obtain ⟨s₂, hl₁, ha₂⟩ := h.forward_diamond s s₁ sₗ a l ⟨ha_ind, ha, hl⟩
-      obtain ⟨sₗₜ, htail⟩ := ih s₁ s₂ sₜ hl₁ ht' fun _ _ => by grind
-      exact ⟨sₗₜ, .stepL ha₂ htail⟩
+    | cons _ _ _ => grind [→ LTS.MTr.stepL, LTS.MTr.cons_iff]
 
 /-- Move a label across an independent prefix while preserving the suffix. -/
 @[grind .]
@@ -234,13 +229,11 @@ lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
   | nil => exact Or.inl (by simp)
   -- otherwise deconstruct `w` into `b :: w`
   | cons b w _ =>
-    obtain ⟨_, _, _⟩ := LTS.MTr.cons_iff.mp hw
     by_cases hab : I a b
     -- if `a` is independent of `b`
-    · grind
+    · grind [LTS.MTr.cons_iff]
     -- if `a` and `b` are not independent, then they provide a witness immediately
-    · refine Or.inr ⟨[], b, w, rfl, by simp, ?_⟩
-      grind
+    · refine Or.inr ⟨[], b, w, rfl, by simp, by grind [LTS.MTr.cons_iff]⟩
 
 -- two traces from the same state will either fully commute, or result in a match or an equality
 omit [DecidableEq Pid] in
@@ -274,8 +267,7 @@ private lemma commute_or_matcheq
           (fun b hb => Std.Symm.symm a b (hind b hb))
         rcases ih sa sa₂ ht₁ ht₂' with htail | ⟨u, u₂, x, y, v, v₂, rfl, rfl, hm, hl, hr⟩
         · grind
-        · refine Or.inr ⟨a :: u, u₂, x, y, v, v₂, rfl, rfl, hm, hl, ?_⟩
-          grind
+        · refine Or.inr ⟨a :: u, u₂, x, y, v, v₂, rfl, rfl, hm, hl, by grind⟩
       · exact Or.inr ⟨[], u, a, b, t₁, v, rfl, heq, hm.symm, hind, by simp⟩
 
 -- PermUpTo preserves equivalence of projections
@@ -331,34 +323,39 @@ private lemma prefix_or_projected_match
         hcom | ⟨u₁, u₂, x₁, x₂, v₁, v₂, ht₁, ht₂, hmeq, hind₂, hind₃⟩
       -- if the two commute, then one of the two projections will be a prefix of the other
       · -- one of the two projections must be empty
-        by_cases h₁ : ProjectTrace pn t₁ p = []
-        · simp only [h₁, Or.inl, List.nil_prefix]
-        · refine Or.inr (Or.inl ?_)
+        grind [Finset.disjoint_left]
+        -- by_cases h₁ : ProjectTrace pn t₁ p = [] <;> grind [Finset.disjoint_left]
+        -- · grind
+        -- · grind [Finset.disjoint_left]
+          -- refine Or.inr (Or.inl ?_)
           -- some label of `t₁` is observed by `p`
-          obtain ⟨a, ha, hap⟩ : ∃ a ∈ t₁, p ∈ pn a := by grind
+          -- obtain ⟨a, ha, hap⟩ : ∃ a ∈ t₁, p ∈ pn a := by grind
           -- full commutation makes every label of `t₂` unobserved by `p`
-          have h₂ : ProjectTrace pn t₂ p = [] :=
-            projectTrace_eq_nil fun b hb hpb =>
-              Finset.disjoint_left.mp (hpn₁ a b (hcom a ha b hb)) hap hpb
-          grind
+          -- have h₂ : ProjectTrace pn t₂ p = [] := by grind [Finset.disjoint_left]
+            -- projectTrace_eq_nil fun b hb hpb =>
+              -- Finset.disjoint_left.mp (hpn₁ a b (hcom a ha b hb)) hap hpb
+          -- grind
       -- otherwise, distinguish between match and equality
       rcases hmeq with hmatch | heq
       -- if match, then this provides a witness: a process observing the
       -- matching labels observes neither prefix
       · obtain ⟨q, hq⟩ := hpn₀ x₁
-        have hqx₂ : q ∈ pn x₂ := (hpn₂ x₁ x₂ hmatch) ▸ hq
-        have hu₁nil : ProjectTrace pn u₁ q = [] :=
-          projectTrace_eq_nil fun x hx hqx =>
-            Finset.disjoint_left.mp (hpn₁ x x₂ (hind₃ x hx)) hqx hqx₂
-        have hu₂nil : ProjectTrace pn u₂ q = [] :=
-          projectTrace_eq_nil fun y hy hqy =>
-            Finset.disjoint_left.mp (hpn₁ x₁ y (hind₂ y hy)) hq hqy
+        have hqx₂ : q ∈ pn x₂ := by grind
+          -- (hpn₂ x₁ x₂ hmatch) ▸ hq
+        have hu₁nil : ProjectTrace pn u₁ q = [] := by grind [Finset.disjoint_left]
+          -- projectTrace_eq_nil fun x hx hqx =>
+            -- Finset.disjoint_left.mp (hpn₁ x x₂ (hind₃ x hx)) hqx hqx₂
+        have hu₂nil : ProjectTrace pn u₂ q = [] := by grind [Finset.disjoint_left]
+          -- projectTrace_eq_nil fun y hy hqy =>
+            -- Finset.disjoint_left.mp (hpn₁ x₁ y (hind₂ y hy)) hq hqy
         refine Or.inr (Or.inr ⟨q, [], x₁, x₂, ProjectTrace pn v₁ q,
-          ProjectTrace pn v₂ q, ?_, ?_, hmatch⟩)
-        · simpa [ht₁, ProjectTrace, List.filter_append, hq] using
-            congrArg (· ++ x₁ :: ProjectTrace pn v₁ q) hu₁nil
-        · simpa [ht₂, ProjectTrace, List.filter_append, hqx₂] using
-            congrArg (· ++ x₂ :: ProjectTrace pn v₂ q) hu₂nil
+          ProjectTrace pn v₂ q, ?_, ?_, hmatch⟩) <;> grind [ProjectTrace]
+        -- · grind [ProjectTrace]
+          -- simpa [ht₁, ProjectTrace, List.filter_append, hq] using
+            -- congrArg (· ++ x₁ :: ProjectTrace pn v₁ q) hu₁nil
+        -- · grind [ProjectTrace]
+          -- simpa [ht₂, ProjectTrace, List.filter_append, hqx₂] using
+            -- congrArg (· ++ x₂ :: ProjectTrace pn v₂ q) hu₂nil
       subst x₂
       have hp₁ : List.PermUpTo I t₁ (x₁ :: (u₁ ++ v₁)) := ht₁ ▸ permUpTo_move_front v₁ hind₃
       have hp₂ : List.PermUpTo I t₂ (x₁ :: (u₂ ++ v₂)) :=
@@ -372,21 +369,17 @@ private lemma prefix_or_projected_match
       have ⟨sₓ, hx, hx₁, hx₂⟩ : ∃ sₓ, lts.Tr s x₁ sₓ
           ∧ lts.MTr sₓ (u₁ ++ v₁) s₁ ∧ lts.MTr sₓ (u₂ ++ v₂) s₂ := by
         obtain ⟨sₓ, hx, hx₁⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hp₁ hm.left)
-        obtain ⟨sₓ', hx', hx₂⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hp₂ hm.right)
-        rw [← h.deterministic s sₓ sₓ' x₁ hx hx'] at hx₂
-        exact ⟨sₓ, hx, hx₁, hx₂⟩
+        obtain ⟨_, _, hx₂⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hp₂ hm.right)
+        grind
       -- apply induction hypothesis to now shorter tails u₁ ++ v₁, u₂ ++ v₂
-      have hlen : (u₁ ++ v₁).length + (u₂ ++ v₂).length < n + 1 := by
-        simp only [ht₁, ht₂, List.length_cons, List.length_append] at hn ⊢
-        omega
+      have hlen : (u₁ ++ v₁).length + (u₂ ++ v₂).length < n + 1 := by grind
       rcases ih ((u₁ ++ v₁).length + (u₂ ++ v₂).length) hlen sₓ s₁ s₂
           (u₁ ++ v₁) (u₂ ++ v₂) p rfl ⟨hx₁, hx₂⟩ with
         hpre | hpre | ⟨q, u, a, b, r₁, r₂, h₁, h₂, hm⟩
-      · obtain ⟨c, hc⟩ := hpre
-        exact Or.inl ⟨c, by rw [proj_cons _ _ p hp₁, proj_cons _ _ p hp₂, List.append_assoc, hc]⟩
-      · obtain ⟨c, hc⟩ := hpre
-        exact Or.inr (Or.inl ⟨c, by
-          rw [proj_cons _ _ p hp₂, proj_cons _ _ p hp₁, List.append_assoc, hc]⟩)
+      · obtain ⟨_, _⟩ := hpre
+        grind
+      · obtain ⟨_, _⟩ := hpre
+        grind
       · -- Both projections prepend the same observation, even when q cannot see x₁.
         exact Or.inr (Or.inr ⟨q, (if q ∈ pn x₁ then [x₁] else []) ++ u, a, b, r₁, r₂,
           by grind, by grind⟩)

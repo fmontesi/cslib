@@ -272,9 +272,7 @@ theorem matching_not_independent {Pid : Type*}
     (hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂))
     (hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂))
     (a b : Label) (hm : B.matching a b) :
-    ¬ I a b := by
-  -- matching labels participate in the same set of processes, while independent labels
-  grind
+    ¬ I a b := by grind
 
 /-- **Theorem 18.** The traces of a finite-state sequentialization represent the traces of the
 original SMuRF system. -/
