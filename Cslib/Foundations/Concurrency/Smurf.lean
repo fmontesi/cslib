@@ -56,6 +56,7 @@ structure Smurf (lts : LTS State Label) (I : Label → Label → Prop) [Independ
 /-- `Smurf` is a `Prop`-valued structure, hence it is the conjunction of its six fields.  This
 characterisation exposes the fields to type class search, which cannot look inside a structure,
 and is what makes `Smurf.decidableSmurf` possible. -/
+@[grind =]
 theorem Smurf_iff {lts : LTS State Label} {I : Label → Label → Prop} [Independence I]
     {B : Branching Label} :
     Smurf lts I B ↔
@@ -69,11 +70,7 @@ theorem Smurf_iff {lts : LTS State Label} {I : Label → Label → Prop} [Indepe
       (∀ s s₁ s₂ l₁ l₂, I l₁ l₂ ∧ lts.Tr s l₁ s₁ ∧ lts.Tr s l₂ s₂ →
         ∃ s₃, lts.Tr s₁ l₂ s₃ ∧ lts.Tr s₂ l₁ s₃) ∧
       (∀ s s₁ s₂ l, lts.Tr s l s₁ → lts.Tr s l s₂ → s₁ = s₂) := by
-  refine ⟨fun h => ⟨h.matching_dependent, h.conditional_partner,
-    h.distinct_enabled_independent_or_matching, h.backward_concurrency, h.forward_diamond,
-    h.deterministic⟩, ?_⟩
-  rintro ⟨s, m, u, r, f, d⟩
-  exact ⟨s, m, u, r, f, d⟩
+  grind [Smurf]
 
 /-- Multistep transitions are decidable when states are finite and single steps are, since the
 intermediate states of the existential in `LTS.MTr.cons_iff` can be enumerated.  This is also
@@ -130,13 +127,11 @@ variable {pn : Label → Finset Pid} {lts : LTS State Label}
 private lemma projectTrace_eq_nil {u : List Label} {p : Pid}
     (h : ∀ l ∈ u, p ∉ pn l) : ProjectTrace (pn := pn) u p = [] := by
   induction u with
-  | nil => rfl
+  | nil => grind [ProjectTrace]
   | cons a t ih =>
-    have ha : p ∉ pn a := h a (by simp)
     have ht : ProjectTrace (pn := pn) t p = [] :=
       ih (fun l hl => h l (by simp [hl]))
-    rw [ProjectTrace, List.filter_cons, decide_eq_false ha]
-    exact ht
+    grind [ProjectTrace]
 
 /-! ### Trace equivalence
 
@@ -172,9 +167,7 @@ lemma mtr_permUpTo (h : Smurf lts I B) {u v : List Label}
   induction hp with
   | nil => exact fun hm => hm
   | cons a _ ih =>
-    intro s t hm
-    obtain ⟨s₁, htr, hm'⟩ := LTS.MTr.cons_iff.mp hm
-    exact .stepL htr (ih hm')
+    grind [LTS.MTr]
   | swap a b w hI =>
     intro s t hm
     have hab : I a b := hI.elim id (fun hba => Std.Symm.symm (r := I) (a := b) (b := a) hba)
