@@ -392,14 +392,14 @@ private lemma prefix_or_projected_match
           by grind, by grind⟩)
 
 /-- Locate a projected action in the original trace, including any preceding invisible labels. -/
+@[grind →]
 private lemma lift_projected_action {q : Pid} {t u v : List Label} {a : Label}
     (h : ProjectTrace pn t q = u ++ a :: v) :
     ∃ pre, pre ++ [a] <+: t ∧ ProjectTrace pn pre q = u := by
-  obtain ⟨l, r, rfl, hl, hr⟩ := List.filter_eq_append_iff.mp h
+  obtain ⟨l, _, rfl, _, hr⟩ := List.filter_eq_append_iff.mp h
   obtain ⟨skip, tail, rfl, hskip, _, _⟩ := List.filter_eq_cons_iff.mp hr
   refine ⟨l ++ skip, ⟨tail, by simp⟩, ?_⟩
-  simp only [ProjectTrace, List.filter_append, hl, List.filter_eq_nil_iff.mpr hskip,
-    List.append_nil]
+  grind [ProjectTrace, List.filter_eq_nil_iff.mpr hskip]
 
 end Helpers
 
@@ -432,12 +432,6 @@ theorem if_smurf_then_traces
     ) := by
   obtain ⟨s₁, hs₁⟩ := ht₁
   obtain ⟨s₂, hs₂⟩ := ht₂
-  rcases prefix_or_projected_match hpn₀ hpn₁ hpn₂ h s s₁ s₂ t₁ t₂ p ⟨hs₁, hs₂⟩ with
-    h₁ | h₂ | ⟨q, u, a, b, v₁, v₂, h₁, h₂, hm⟩
-  · exact Or.inl h₁
-  · exact Or.inr (Or.inl h₂)
-  · obtain ⟨l, hl, hpl⟩ := lift_projected_action h₁
-    obtain ⟨r, hr, hpr⟩ := lift_projected_action h₂
-    exact Or.inr (Or.inr ⟨q, l, r, a, b, hl, hr, hm, hpl.trans hpr.symm⟩)
+  rcases prefix_or_projected_match hpn₀ hpn₁ hpn₂ h s s₁ s₂ t₁ t₂ p ⟨hs₁, hs₂⟩ <;> grind
 
 end Cslib.Concurrency

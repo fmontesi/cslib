@@ -37,15 +37,13 @@ structure Sequential (B : Branching Label) (lts : LTS State Label) : Prop where
     (lts.Tr s μ₁ s₁ ∧ lts.Tr s μ₂ s₂ ∧ μ₁ ≠ μ₂) → B.matching μ₁ μ₂
 
 /-- In a sequential LTS, every enabled conditional label has an enabled matching partner. -/
+@[grind →]
 theorem isSequential_conditional_partner {lts : LTS State Label}
     (hseq : Sequential B lts) :
     ∀ s μ s', lts.Tr s μ s' → B.conditional μ →
       ∃ μ₂, B.matching μ μ₂ ∧ ∃ s₂, lts.Tr s μ₂ s₂ := by
-  intro s μ s' htr hcond
   -- The sequentiality condition supplies a matching partner for a conditional transition.
-  rcases hseq.nonconditional_or_matching s μ s' htr with hnc | ⟨μ₂, s₂, htr₂, hmatch⟩
-  · exact absurd hcond hnc
-  · exact ⟨μ₂, hmatch, s₂, htr₂⟩
+  grind [hseq.nonconditional_or_matching]
 
 /-- A sequential LTS whose state map preserves the initial state, steps, and terminal states.
 On each nonempty cycle, every label enabled at the image of the starting state depends on
@@ -74,22 +72,13 @@ theorem rank_bound_of_steps {R : LTS RState Label} {P : RState → Prop} {allowe
     (step : ∀ {x a y}, P x → R.Tr x a y → allowed a → P y ∧ rank y < rank x)
     {x y : RState} {w : List Label} (run : R.MTr x w y) :
     P x → (∀ a ∈ w, allowed a) → P y ∧ w.length + rank y ≤ rank x := by
-  induction run with
-  | refl => simp
-  | stepL tr _ ih =>
-    intro hx hall
-    obtain ⟨hz, decrease⟩ := step hx tr (hall _ List.mem_cons_self)
-    obtain ⟨hy, bound⟩ := ih hz (fun b hb => hall b (List.mem_cons_of_mem _ hb))
-    exact ⟨hy, by simp only [List.length_cons]; omega⟩
+  induction run <;> grind
 
 /-- A nonempty cycle must contain a label outside any class of labels whose traces
 satisfy a rank-decrease bound. -/
 theorem exists_mem_of_cycle_rank_bound {w : List Label} {allowed : Label → Prop} {rank : Nat}
     (hne : w ≠ []) (bound : (∀ a ∈ w, allowed a) → w.length + rank ≤ rank) :
-    ∃ a ∈ w, ¬ allowed a := by
-  by_contra! hall
-  have := bound hall
-  exact hne (List.eq_nil_of_length_eq_zero (by omega))
+    ∃ a ∈ w, ¬ allowed a := by grind
 
 section Helpers
 
@@ -98,6 +87,7 @@ variable [Independence I] {R : LTS RState Label} {A : LTS State Label}
 
 /-- A matching partner also commutes with an executable prefix independent of the original
 branch, provided both branches are initially enabled. -/
+@[grind →]
 private lemma matching_prefix_independent (h : Smurf A I B)
     -- matching pair `a b`, `a` independent of a trace `p`
     {a b : Label} (hm : B.matching a b) {p : List Label} {s sb t : State}
@@ -105,17 +95,15 @@ private lemma matching_prefix_independent (h : Smurf A I B)
     -- then `b` is also independent of `p`
     (hind : ∀ c ∈ p, I a c) : ∀ c ∈ p, I b c := by
   -- either `b` and `p` are independent, or the two hit an equality or a match
-  rcases enabled_trace_cases h hb hp with _ | ⟨pre, c, tail, rfl, _, heq | hmatch⟩
+  rcases enabled_trace_cases h hb hp with _ | ⟨_, c, _, _, _, _ | hmatch⟩
   -- independence completes the lemma
   · assumption
   -- If the labels are equal, then `p` contains `b`, contradicting dependence of matching labels.
-  · subst c
-    exact False.elim (h.matching_dependent a b hm (hind b (by simp)))
+  · grind
   -- if match, then by uniqueness of matching partners `a` is in `p`
   -- then `I a a`, which contradicts irreflexiveness of independence
   · have hac := B.functional b a c (Std.Symm.symm a b hm) hmatch
-    subst c
-    exact False.elim (Std.Irrefl.irrefl (r := I) a (hind a (by simp)))
+    grind [Std.Irrefl.irrefl (r := I)]
 
 /-- Move an enabled occurrence to the front and retain an executable residual target. -/
 private lemma consume_enabled (h : Smurf A I B)
@@ -175,11 +163,10 @@ private lemma wait_or_consume (h : Smurf A I B)
       -- then `b` serves as the witness instead of `a`
       · obtain ⟨b', hm', qb, hb⟩ := isSequential_conditional_partner hseq q a qa ha
           (B.matchcond a b hm).1
-        obtain rfl := B.functional a b' b hm' hm
-        obtain ⟨sp, hp, _⟩ := LTS.MTr.split ht
-        exact ⟨qb, hb, matching_prefix_independent h hm (hmap _ _ _ hb) hp hind⟩
-    obtain ⟨hperm, htail⟩ := consume_enabled h hmap hb ht hind'
-    exact Or.inr ⟨b, qb, p ++ r, hb, hperm, htail⟩
+        grind [LTS.MTr.split, B.functional]
+    obtain _ := consume_enabled h hmap hb ht hind'
+    grind
+    -- exact Or.inr ⟨b, qb, p ++ r, hb, hperm, htail⟩
 
 /-- Waiting paths are finite: a repeated state would give a nonempty cycle independent of
 an enabled head of the target. Thus some finite waiting path ends in a consuming step. -/
@@ -233,10 +220,7 @@ private lemma finite_progress [Finite RState] (h : Smurf A I B)
         by simpa only [List.mem_singleton, forall_eq] using hind, hw⟩
       obtain ⟨d, b, qb, w', hrun, hind', hperm, hw''⟩ := ih qa hwait hw'
       refine ⟨a :: d, b, qb, w', .stepL ha hrun, ?_, hperm, hw''⟩
-      intro c hc x hx
-      rcases List.mem_cons.mp hc with rfl | hc
-      · exact hind x hx
-      · exact hind' c hc x hx
+      grind
     -- or `R` can consume a step from `w` directly, leaving the empty trace as a witness
     · exact ⟨[], a, qa, w', LTS.MTr.single R ha, by simp, hperm, hw'⟩
 
@@ -270,16 +254,13 @@ private lemma sequentialization_copy_trace [Finite RState] (h : Smurf A I B)
     simp only [List.length_cons] at hlen
     obtain ⟨v, q'', u, hv, hp⟩ := ih w'.length (by omega) q' w' rfl hw'
     refine ⟨(d ++ [a]) ++ v, q'', d ++ u, LTS.MTr.comp R hrun hv, ?_⟩
-    have hswap : List.PermUpTo I (w ++ d) (d ++ w) :=
-      permUpTo_append_comm w d fun b hb c hc =>
-        Std.Symm.symm (r := I) (a := c) (b := b) (hind c hc b hb)
+    have _ : List.PermUpTo I (w ++ d) (d ++ w) := by grind
     have h₁ : List.PermUpTo I (w ++ (d ++ u)) ((d ++ w) ++ u) := by
-      simpa only [List.append_assoc] using List.PermUpTo.append_right u _ _ hswap
+      grind
     have h₂ : List.PermUpTo I ((d ++ w) ++ u) ((d ++ (a :: w')) ++ u) :=
-      List.PermUpTo.append_right u _ _ (List.PermUpTo.append_left d _ _ hperm)
+      by grind
     have h₃ : List.PermUpTo I ((d ++ (a :: w')) ++ u) ((d ++ [a]) ++ v) := by
-      simpa only [List.append_assoc, List.cons_append, List.nil_append] using
-        List.PermUpTo.append_left d _ _ (List.PermUpTo.cons a hp)
+      grind [List.append_assoc, List.PermUpTo.cons]
     exact h₁.trans (h₂.trans h₃)
 
 end Helpers
@@ -292,12 +273,8 @@ theorem matching_not_independent {Pid : Type*}
     (hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → (pn l₁) = (pn l₂))
     (a b : Label) (hm : B.matching a b) :
     ¬ I a b := by
-  intro hi
   -- matching labels participate in the same set of processes, while independent labels
-  -- participate in disjoint ones
-  obtain ⟨p, hp⟩ := hpn₀ a
-  have hp' : p ∈ pn b := (hpn₂ a b hm) ▸ hp
-  exact Finset.disjoint_left.mp (hpn₁ a b hi) hp hp'
+  grind
 
 /-- **Theorem 18.** The traces of a finite-state sequentialization represent the traces of the
 original SMuRF system. -/
