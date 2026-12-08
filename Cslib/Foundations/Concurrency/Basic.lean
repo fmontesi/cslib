@@ -103,19 +103,16 @@ theorem mk_eq_mk_iff {u v : List α} :
 
 /-- Multiply two traces by concatenating their representative words in order. -/
 def mul (u v : Trace I) : Trace I :=
-  Quotient.lift₂
-    (fun a b => mk I (a ++ b))
+  Quotient.lift₂ (fun a b => mk I (a ++ b))
     (by
       intro _ _ _ _ (h : List.PermUpTo ..) (h' : List.PermUpTo ..)
       grind
     )
-    u
-    v
+    u v
 
 /-- All words that represent the trace `u`. -/
 def toLanguage (u : Trace I) : Set (List α) :=
-  Quotient.lift
-    (fun a => { w : List α | List.PermUpTo I w a})
+  Quotient.lift (fun a => { w : List α | List.PermUpTo I w a})
     (by
       intro n k h
       ext v
