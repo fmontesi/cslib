@@ -95,15 +95,9 @@ private lemma matching_prefix_independent (h : Smurf A I B)
     -- then `b` is also independent of `p`
     (hind : ∀ c ∈ p, I a c) : ∀ c ∈ p, I b c := by
   -- either `b` and `p` are independent, or the two hit an equality or a match
-  rcases enabled_trace_cases h hb hp with _ | ⟨_, c, _, _, _, _ | hmatch⟩
-  -- independence completes the lemma
-  · assumption
-  -- If the labels are equal, then `p` contains `b`, contradicting dependence of matching labels.
-  · grind
-  -- if match, then by uniqueness of matching partners `a` is in `p`
-  -- then `I a a`, which contradicts irreflexiveness of independence
-  · have hac := B.functional b a c (Std.Symm.symm a b hm) hmatch
-    grind [Std.Irrefl.irrefl (r := I)]
+  rcases enabled_trace_cases h hb hp <;>
+    grind [Std.Irrefl.irrefl (r := I), Std.Symm.symm (r := B.matching),
+      B.functional, enabled_trace_cases]
 
 /-- Move an enabled occurrence to the front and retain an executable residual target. -/
 private lemma consume_enabled (h : Smurf A I B)
@@ -116,13 +110,50 @@ private lemma consume_enabled (h : Smurf A I B)
     -- then `a` commutes along `p` in `A`, while retaining the tail `r`
     List.PermUpTo I (p ++ a :: r) (a :: (p ++ r)) ∧
       p ++ r ∈ A.traces (φ q') := by
-  have hperm := permUpTo_move_front r (fun b hb => Std.Symm.symm a b (hind b hb))
-  obtain ⟨sa, hsa, htail⟩ := LTS.MTr.cons_iff.mp (mtr_permUpTo h hperm hw)
-  have heq := h.deterministic (φ q) sa (φ q') a hsa (hmap q a q' ha)
-  exact ⟨hperm, t, heq ▸ htail⟩
+  grind [LTS.traces, LTS.MTr.cons_iff, Std.Symm.symm (r := I), permUpTo_move_front]
 
-/-- A nonempty executable residual target admits either an independent waiting step or a
-step consuming one of its occurrences. The branch choice consults the entire residual target. -/
+/-- `WaitingPath R A I φ w q' q` holds when the target trace `w` is enabled at `φ q` and a
+nonempty path from `q` to `q'` uses only labels independent of `w`. The predecessor comes first
+for well-founded induction. -/
+private def WaitingPath (R : LTS RState Label) (A : LTS State Label) (I : Label → Label → Prop)
+    (φ : RState → State) (w : List Label) (q' q : RState) : Prop :=
+  ∃ d, d ≠ [] ∧ R.MTr q d q' ∧ (∀ c ∈ d, ∀ b ∈ w, I c b) ∧ w ∈ A.traces (φ q)
+
+namespace WaitingPath
+
+omit [Independence I] in
+/-- Waiting paths compose by concatenating their traces. -/
+private lemma trans {w : List Label} : IsTrans RState (WaitingPath R A I φ w) := ⟨by
+  intro x y z
+  unfold WaitingPath
+  rintro ⟨d, hd, hrun, hind, _⟩ ⟨e, _, hrun', hind', hw⟩
+  refine ⟨e ++ d, ?_, LTS.MTr.comp R hrun' hrun, ?_, hw⟩
+  · simp [hd]
+  · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind⟩
+
+/-- The cycle condition makes waiting paths irreflexive, hence well-founded on finite states. -/
+private lemma wellFounded [Finite RState] {w : List Label} (hne : w ≠ [])
+    (hcycle : ∀ q d, d ≠ [] → R.MTr q d q →
+      ∀ a s, A.Tr (φ q) a s → ∃ b ∈ d, ¬ I a b) :
+    WellFounded (WaitingPath R A I φ w) := by
+  have : IsTrans RState (WaitingPath R A I φ w) := trans
+  have : Std.Irrefl (WaitingPath R A I φ w) := ⟨by
+    intro q
+    unfold WaitingPath
+    rintro ⟨d, hd, hrun, hind, t, ht⟩
+    cases w with
+    | nil => exact hne rfl
+    | cons a w =>
+      obtain ⟨s, ha, _⟩ := LTS.MTr.cons_iff.mp ht
+      obtain ⟨b, hb, hnot⟩ := hcycle q d hd hrun a s ha
+      exact hnot (Std.Symm.symm (r := I) (a := b) (b := a)
+        (hind b hb a List.mem_cons_self))⟩
+  exact Finite.wellFounded_of_trans_of_irrefl (WaitingPath R A I φ w)
+
+end WaitingPath
+
+/-- A nonempty executable residual target admits either a waiting path that preserves the target
+or a step that consumes one of its occurrences. -/
 private lemma wait_or_consume (h : Smurf A I B)
     -- `A` is smurf, `R` is sequential, `R`-transitions and -terminals map onto `A`
     (hseq : Sequential B R)
@@ -130,43 +161,24 @@ private lemma wait_or_consume (h : Smurf A I B)
     (hterm : ∀ q, R.IsTerminal q → A.IsTerminal (φ q))
     -- `w` is a nonempty trace of `A`
     {q : RState} {w : List Label} (hne : w ≠ []) (hw : w ∈ A.traces (φ q)) :
-    -- then either `R` can take an independent transition, after which `w` remains enabled
-    (∃ a q', R.Tr q a q' ∧ (∀ b ∈ w, I a b) ∧ w ∈ A.traces (φ q')) ∨
+    -- then either `R` has a waiting path after which `w` remains enabled
+    (∃ q', WaitingPath R A I φ w q' q ∧ w ∈ A.traces (φ q')) ∨
     -- or `R` can execute a label from `w`, after which the remainder of `w` remains enabled
     (∃ a q' w', R.Tr q a q' ∧ List.PermUpTo I w (a :: w') ∧
       w' ∈ A.traces (φ q')) := by
   classical
-  obtain ⟨t, ht⟩ := hw
+  obtain ⟨_, ht⟩ := hw
   -- `R` can take a transition `a`
   have henabled : ∃ a q', R.Tr q a q' := by
-    by_contra hn
-    have hterminal : R.IsTerminal q := by simpa only [LTS.IsTerminal, not_exists] using hn
-    cases w with
-    | nil => exact hne rfl
-    | cons b w =>
-      obtain ⟨s, hs, _⟩ := LTS.MTr.cons_iff.mp ht
-      exact hterm q hterminal b s hs
+    cases w <;> grind [LTS.IsTerminal, LTS.MTr.cons_iff]
   obtain ⟨a, qa, ha⟩ := henabled
   -- either `a` fully commutes with `w`, or they hit a match or equality
-  rcases enabled_trace_cases h (hmap q a qa ha) ht with hind | ⟨p, b, r, rfl, hind, heq⟩
-  -- if the two fully commute, then `w` remains enabled after `a`
-  · obtain ⟨t', ht'⟩ := diamond_label_trace h a w (φ q) (φ qa) t
-      (hmap q a qa ha) ht (fun b hb => Std.Symm.symm (r := I) (a := a) (b := b) (hind b hb))
-    exact Or.inl ⟨a, qa, ha, hind, t', ht'⟩
-  -- else, they hit an equality or a match after an independent prefix `p`
-  · obtain ⟨qb, hb, hind'⟩ : ∃ qb, R.Tr q b qb ∧ ∀ c ∈ p, I b c := by
-      rcases heq with rfl | hm
-      -- an equality gives a witness immediately
-      · exact ⟨qa, ha, hind⟩
-      -- a match yields a matching transition `b`
-      -- `b` must also be independent of `p` (see `matching_prefix_independent`)
-      -- then `b` serves as the witness instead of `a`
-      · obtain ⟨b', hm', qb, hb⟩ := isSequential_conditional_partner hseq q a qa ha
-          (B.matchcond a b hm).1
-        grind [LTS.MTr.split, B.functional]
-    obtain _ := consume_enabled h hmap hb ht hind'
-    grind
-    -- exact Or.inr ⟨b, qb, p ++ r, hb, hperm, htail⟩
+  rcases enabled_trace_cases h (hmap q a qa ha) ht
+  · refine Or.inl ⟨qa, ?_, ?_⟩
+    · grind [WaitingPath, LTS.traces, → LTS.MTr.single]
+    · grind [LTS.traces, Std.Symm.symm (r := I), → diamond_label_trace]
+  · grind [LTS.MTr.split, B.functional, → B.matchcond, → consume_enabled (φ := φ),
+    → diamond_label_trace]
 
 /-- Waiting paths are finite: a repeated state would give a nonempty cycle independent of
 an enabled head of the target. Thus some finite waiting path ends in a consuming step. -/
@@ -185,44 +197,19 @@ private lemma finite_progress [Finite RState] (h : Smurf A I B)
       (∀ c ∈ d, ∀ b ∈ w, I c b) ∧
       -- and `a` can be commuted to the front of `w`, leaving its tail enabled
       List.PermUpTo I w (a :: w') ∧ w' ∈ A.traces (φ q') := by
-  -- Orient the relation towards predecessors for well-founded induction. Its edges are
-  -- nonempty waiting paths, not individual transitions, so transitivity is immediate.
-  -- `q' q` is a waiting path if there is a non-empty trace `d` from `q` to `q'` that is
-  -- independent of `w`
-  let waits : RState → RState → Prop := fun q' q =>
-    ∃ d, d ≠ [] ∧ R.MTr q d q' ∧ (∀ c ∈ d, ∀ b ∈ w, I c b) ∧
-      w ∈ A.traces (φ q)
-  -- waiting paths are transitively closed
-  have : IsTrans RState waits := ⟨by
-    rintro x y z ⟨d, hd, hrun, hind, _⟩ ⟨e, he, hrun', hind', hw⟩
-    refine ⟨e ++ d, ?_, LTS.MTr.comp R hrun' hrun, ?_, hw⟩
-    · simp [hd]
-    · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind⟩
-  -- waiting paths are irreflexive
-  have : Std.Irrefl waits := ⟨by
-    rintro q ⟨d, hd, hrun, hind, t, ht⟩
-    cases w with
-    | nil => exact hne rfl
-    | cons a w =>
-      obtain ⟨s, ha, _⟩ := LTS.MTr.cons_iff.mp ht
-      obtain ⟨b, hb, hnot⟩ := hcycle q d hd hrun a s ha
-      exact hnot (Std.Symm.symm (r := I) (a := b) (b := a)
-        (hind b hb a List.mem_cons_self))⟩
-  -- waiting paths are well-founded
-  have hwf := Finite.wellFounded_of_trans_of_irrefl waits
+  have hwf := WaitingPath.wellFounded hne hcycle
   induction q using hwf.induction with
-  | h q ih =>
-    rcases wait_or_consume h hseq hmap hterm hne hw with
-      ⟨a, qa, ha, hind, hw'⟩ | ⟨a, qa, w', ha, hperm, hw'⟩
-    -- either `R` can take an independent waiting step `a` to `qa`, and `w` remains enabled
-    -- then `qa q` is a waiting path and, by the induction hypothesis, we obtain a witness
-    · have hwait : waits qa q := ⟨[a], by simp, LTS.MTr.single R ha,
-        by simpa only [List.mem_singleton, forall_eq] using hind, hw⟩
-      obtain ⟨d, b, qb, w', hrun, hind', hperm, hw''⟩ := ih qa hwait hw'
-      refine ⟨a :: d, b, qb, w', .stepL ha hrun, ?_, hperm, hw''⟩
-      grind
+  | _ q ih =>
+    rcases wait_or_consume h hseq hmap hterm hne hw with ⟨qa, hwait, hw'⟩ | _
+    -- Prepend the waiting path to the trace supplied by the induction hypothesis.
+    · obtain ⟨d, a, q', w', hrun, hind, hperm, htail⟩ := ih qa hwait hw'
+      obtain ⟨e, _, hrun', hind', _⟩ := hwait
+      refine ⟨e ++ d, a, q', w', ?_, ?_, hperm, htail⟩
+      · simpa only [List.append_assoc] using LTS.MTr.comp R hrun' hrun
+      · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind
     -- or `R` can consume a step from `w` directly, leaving the empty trace as a witness
-    · exact ⟨[], a, qa, w', LTS.MTr.single R ha, by simp, hperm, hw'⟩
+    · exists []
+      grind [→ LTS.MTr.single]
 
 /-- Construct a representative by induction on the length of the executable residual target.
 Waiting labels become the extra suffix; each consuming step strictly shortens the target. -/
@@ -239,7 +226,7 @@ private lemma sequentialization_copy_trace [Finite RState] (h : Smurf A I B)
       ∃ v q' u, R.MTr q v q' ∧ List.PermUpTo I (w ++ u) v := by
   -- by induction on the length of `w`
   induction hn : w.length using Nat.strong_induction_on generalizing q w with
-  | h n ih =>
+  | ind n ih =>
     intro hw
     -- if `w` is empty, then trivial
     by_cases hnil : w = []
@@ -251,17 +238,12 @@ private lemma sequentialization_copy_trace [Finite RState] (h : Smurf A I B)
     obtain ⟨d, a, q', w', hrun, hind, hperm, hw'⟩ :=
       finite_progress h hseq hmap hterm hcycle hnil hw
     have hlen := hperm.length_eq
-    simp only [List.length_cons] at hlen
-    obtain ⟨v, q'', u, hv, hp⟩ := ih w'.length (by omega) q' w' rfl hw'
+    obtain ⟨v, q'', u, hv, hp⟩ := ih w'.length (by grind) q' w' rfl hw'
     refine ⟨(d ++ [a]) ++ v, q'', d ++ u, LTS.MTr.comp R hrun hv, ?_⟩
     have _ : List.PermUpTo I (w ++ d) (d ++ w) := by grind
-    have h₁ : List.PermUpTo I (w ++ (d ++ u)) ((d ++ w) ++ u) := by
-      grind
-    have h₂ : List.PermUpTo I ((d ++ w) ++ u) ((d ++ (a :: w')) ++ u) :=
-      by grind
-    have h₃ : List.PermUpTo I ((d ++ (a :: w')) ++ u) ((d ++ [a]) ++ v) := by
+    have _ : List.PermUpTo I ((d ++ (a :: w')) ++ u) ((d ++ [a]) ++ v) := by
       grind [List.append_assoc, List.PermUpTo.cons]
-    exact h₁.trans (h₂.trans h₃)
+    grind [List.PermUpTo.trans]
 
 end Helpers
 

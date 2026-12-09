@@ -118,6 +118,9 @@ def ProjectTrace (pn : Label → Finset Pid) (lst : List Label) (p : Pid) : List
 
 section Helpers
 
+attribute [local grind .] LTS.MTr.comp
+attribute [local grind =] LTS.MTr.cons_iff
+
 variable {pn : Label → Finset Pid} {lts : LTS State Label}
   {I : Label → Label → Prop} [Independence I] {B : Branching Label}
   {hpn₁ : ∀ l₁ l₂, I l₁ l₂ → Disjoint (pn l₁) (pn l₂)}
@@ -147,7 +150,7 @@ omit [DecidableEq Pid] in
 private lemma mtr_swap_indep (h : Smurf lts I B) {a b : Label} (hab : I a b)
     {α γ : List Label} {s t : State} (hm : lts.MTr s (α ++ a :: b :: γ) t) :
     lts.MTr s (α ++ b :: a :: γ) t := by
-  grind [LTS.MTr.comp, → LTS.MTr.stepL, → LTS.MTr.single, → LTS.MTr.split, LTS.MTr.cons_iff]
+  grind [→ LTS.MTr.stepL, → LTS.MTr.single, → LTS.MTr.split]
 
 omit [DecidableEq Pid] in
 /-- Executions are determined by their trace: `List.PermUpTo I`-equivalent label lists
@@ -156,16 +159,12 @@ describe executions between the same two states. -/
 lemma mtr_permUpTo (h : Smurf lts I B) {u v : List Label}
     (hp : List.PermUpTo I u v) :
     ∀ {s t : State}, lts.MTr s u t → lts.MTr s v t := by
-  induction hp with
-  | nil => grind
-  | cons _ _ _ => grind [LTS.MTr]
-  | swap a b w _ =>
-    grind [Std.Symm.symm (r := I), List.nil_append (a :: b :: w)]
-  | trans _ _ _ _ => grind
+  induction hp <;> grind [LTS.MTr, Std.Symm.symm (r := I),
+    =_ (fun (a b : Label) (w : List Label) => List.nil_append (a :: b :: w))]
 
 -- diamond extended to label and trace
 -- l commutes past t
-@[grind →]
+-- @[grind →] -- note: excessive instantiation
 lemma diamond_label_trace
     {lts : LTS State Label}
     {I : Label → Label → Prop}
@@ -182,11 +181,11 @@ lemma diamond_label_trace
   := by
     induction t generalizing s sₗ sₜ with
     | nil => exact ⟨sₗ, .refl⟩
-    | cons _ _ _ => grind [→ LTS.MTr.stepL, LTS.MTr.cons_iff]
+    | cons _ _ _ => grind [→ LTS.MTr.stepL]
 
 /-- Move a label across an independent prefix while preserving the suffix. -/
-@[grind .]
-lemma permUpTo_move_front {I : Label → Label → Prop} {a : Label} {u : List Label}
+-- @[grind .] -- note: excessive instantiation
+lemma permUpTo_move_front (I : Label → Label → Prop) (a : Label) (u : List Label)
     (v : List Label) (hind : ∀ b ∈ u, I b a) :
     List.PermUpTo I (u ++ a :: v) (a :: (u ++ v)) := by
   induction u with
@@ -202,14 +201,13 @@ lemma permUpTo_append_comm {I : Label → Label → Prop} [Independence I] (u v 
   induction u with
   | nil => simp [List.PermUpTo.refl]
   | cons a u _ =>
-    have move := permUpTo_move_front u
-      (fun b hb => Std.Symm.symm a b (hind a List.mem_cons_self b hb))
+    have move := permUpTo_move_front I a v u (by grind [Std.Symm.symm (r := I)])
     grind [List.PermUpTo]
 
 omit [DecidableEq Pid] in
 /-- An enabled action either commutes with the whole target, or meets an equal or matching
 label after a prefix independent of it. -/
-@[grind →]
+-- @[grind .]
 lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
     -- `a` and `w` are both enabled at `s`
     {w : List Label} (ha : lts.Tr s a sa) (hw : lts.MTr s w t) :
@@ -226,9 +224,9 @@ lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
   | cons b w _ =>
     by_cases hab : I a b
     -- if `a` is independent of `b`
-    · grind [LTS.MTr.cons_iff]
+    · grind
     -- if `a` and `b` are not independent, then they provide a witness immediately
-    · refine Or.inr ⟨[], b, w, rfl, by simp, by grind [LTS.MTr.cons_iff]⟩
+    · refine Or.inr ⟨[], b, w, rfl, by simp, by grind⟩
 
 -- two traces from the same state will either fully commute, or result in a match or an equality
 omit [DecidableEq Pid] in
@@ -352,9 +350,9 @@ private lemma prefix_or_projected_match
           -- simpa [ht₂, ProjectTrace, List.filter_append, hqx₂] using
             -- congrArg (· ++ x₂ :: ProjectTrace pn v₂ q) hu₂nil
       subst x₂
-      have hp₁ : List.PermUpTo I t₁ (x₁ :: (u₁ ++ v₁)) := ht₁ ▸ permUpTo_move_front v₁ hind₃
-      have hp₂ : List.PermUpTo I t₂ (x₁ :: (u₂ ++ v₂)) :=
-        ht₂ ▸ permUpTo_move_front v₂ (fun b hb => Std.Symm.symm _ _ (hind₂ b hb))
+      have hp₁ : List.PermUpTo I t₁ (x₁ :: (u₁ ++ v₁)) := by grind [permUpTo_move_front]
+      have hp₂ : List.PermUpTo I t₂ (x₁ :: (u₂ ++ v₂)) := by grind [Std.Symm.symm (r := I),
+        permUpTo_move_front]
       have proj_cons (t u : List Label) (q : Pid) (hp : List.PermUpTo I t (x₁ :: u)) :
           ProjectTrace pn t q = (if q ∈ pn x₁ then [x₁] else []) ++
             ProjectTrace pn u q := by
