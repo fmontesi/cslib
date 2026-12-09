@@ -1,3 +1,4 @@
+import CslibTests.BTL
 import CslibTests.Bisimulation
 import CslibTests.BooleanCircuits
 import CslibTests.CCS
@@ -29,10 +30,12 @@ import CslibTests.Modal.Ideal
 import CslibTests.Modal.Stlc
 import CslibTests.Modal.UnimodalCube
 import CslibTests.MultiTapeComplexity
+import CslibTests.MultiTapeConcatenate
 import CslibTests.PACLearning
 import CslibTests.PFunctor
 import CslibTests.PFunctorFree
 import CslibTests.PRG
+import CslibTests.Query
 import CslibTests.QueryComplexity
 import CslibTests.Reduction
 import CslibTests.RoundRobin
