@@ -147,12 +147,7 @@ omit [DecidableEq Pid] in
 private lemma mtr_swap_indep (h : Smurf lts I B) {a b : Label} (hab : I a b)
     {α γ : List Label} {s t : State} (hm : lts.MTr s (α ++ a :: b :: γ) t) :
     lts.MTr s (α ++ b :: a :: γ) t := by
-  obtain ⟨s₁, _, hm'⟩ := LTS.MTr.split hm
-  obtain ⟨_, _, hm''⟩ := LTS.MTr.cons_iff.mp hm'
-  obtain ⟨s₃, _, _⟩ := LTS.MTr.cons_iff.mp hm''
-  -- `b` is available before `a`
-  have _ : lts.MTr s₁ [a, b] s₃ := by grind [LTS.MTr.stepL, LTS.MTr.refl]
-  grind [LTS.MTr.comp, LTS.MTr.stepL]
+  grind [LTS.MTr.comp, → LTS.MTr.stepL, → LTS.MTr.single, → LTS.MTr.split, LTS.MTr.cons_iff]
 
 omit [DecidableEq Pid] in
 /-- Executions are determined by their trace: `List.PermUpTo I`-equivalent label lists
