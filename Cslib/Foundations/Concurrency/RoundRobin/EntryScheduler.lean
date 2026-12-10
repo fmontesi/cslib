@@ -45,7 +45,7 @@ theorem exists_step {x : State × Queue ids} {k : Entry} (hk : k ∈ ids) (hr : 
     Queue.select?.eq_some_of_mem _ x.2.val k ((Queue.perm x.2).mem_iff.mpr hk) hr
   obtain ⟨a, t, _, _⟩ := realise j (by grind)
   exists a, (t, Queue.rotateQueue x.2 pre post j (by grind))
-  grind [entryScheduler, Queue.rotateQueue]
+  grind [entryScheduler]
 
 /-- The scheduler is sequential if permitted labels include their matching partners and distinct
 enabled labels permitted by a common entry match. -/
@@ -61,7 +61,7 @@ theorem isSequential (hs : Smurf A I B)
     · obtain ⟨b, t, _, _⟩ := hs.conditional_partner _ _ _ ⟨hc, ha⟩
       apply Or.inr
       exists b, (t, Queue.rotateQueue x.2 pre post k (by grind))
-      grind [entryScheduler, Queue.rotateQueue]
+      grind [entryScheduler]
     · grind
   case distinct_labels_match =>
     grind [entryScheduler]

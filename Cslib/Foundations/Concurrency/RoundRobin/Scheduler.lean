@@ -55,17 +55,17 @@ noncomputable def scheduler (A : LTS State Label) (alphabet : List Label) :
     LTS (State × Queue alphabet) Label :=
   entryScheduler A alphabet (enabledAt A) (fun k a => a = k ∨ B.matching k a)
 
-@[grind →]
+@[local grind →]
 private theorem labelPermits_partner {k a b : Label} (h : a = k ∨ B.matching k a)
     (hab : B.matching a b) : b = k ∨ B.matching k b := by
   grind [Std.Symm.symm (r := B.matching), B.functional]
 
-@[grind →]
+@[local grind →]
 private theorem labelPermits_distinct {k a b : Label} (hne : a ≠ b)
     (ha : a = k ∨ B.matching k a) (hb : b = k ∨ B.matching k b) : B.matching a b := by
   grind [Std.Symm.symm (r := B.matching)]
 
-@[grind .]
+@[local grind .]
 private theorem labelPermits_exclude {I : Label → Label → Prop} [Independence I]
     (hno : ∀ a b, B.matching a b → ¬ I a b) {a b : Label} (hi : I a b) :
     ¬ (b = a ∨ B.matching a b) := by

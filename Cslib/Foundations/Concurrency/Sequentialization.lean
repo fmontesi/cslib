@@ -87,7 +87,7 @@ variable [Independence I] {R : LTS RState Label} {A : LTS State Label}
 
 /-- A matching partner also commutes with an executable prefix independent of the original
 branch, provided both branches are initially enabled. -/
-@[grind →]
+@[local grind →]
 private lemma matching_prefix_independent (h : Smurf A I B)
     -- matching pair `a b`, `a` independent of a trace `p`
     {a b : Label} (hm : B.matching a b) {p : List Label} {s sb t : State}
@@ -134,7 +134,6 @@ private lemma irrefl {w : List Label} (hne : w ≠ [])
   grind [WaitingPath, cases List, Std.Symm.symm (r := I), LTS.mem_traces_cons_iff]⟩
 
 /-- Under the cycle condition, waiting paths on finite states are well-founded. -/
-@[grind .]
 private lemma wellFounded [Finite RState] {w : List Label} (hne : w ≠ [])
     (hcycle : ∀ q d, d ≠ [] → R.MTr q d q →
       ∀ a s, A.Tr (φ q) a s → ∃ b ∈ d, ¬ I a b) :

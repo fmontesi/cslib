@@ -127,7 +127,7 @@ variable {pn : Label → Finset Pid} {lts : LTS State Label}
   {hpn₂ : ∀ l₁ l₂, B.matching l₁ l₂ → pn l₁ = pn l₂}
 
 /-- If `p` does not observe any label of `u`, then `u` projects to the empty trace. -/
-@[simp, grind =]
+@[simp, local grind =]
 private lemma projectTrace_eq_nil {u : List Label} {p : Pid}
     (h : ∀ l ∈ u, p ∉ pn l) : ProjectTrace pn u p = [] := by
   induction u with
@@ -146,7 +146,7 @@ list up to `List.PermUpTo I`. -/
 
 omit [DecidableEq Pid] in
 /-- Adjacent independent labels can be exchanged inside an execution. -/
-@[grind →]
+@[local grind →]
 private lemma mtr_swap_indep (h : Smurf lts I B) {a b : Label} (hab : I a b)
     {α γ : List Label} {s t : State} (hm : lts.MTr s (α ++ a :: b :: γ) t) :
     lts.MTr s (α ++ b :: a :: γ) t := by
@@ -230,7 +230,6 @@ lemma enabled_trace_cases (h : Smurf lts I B) {s sa t : State} {a : Label}
 
 -- two traces from the same state will either fully commute, or result in a match or an equality
 omit [DecidableEq Pid] in
-@[grind →]
 private lemma commute_or_matcheq
     {lts : LTS State Label}
     {I : Label → Label → Prop}
@@ -264,7 +263,6 @@ private lemma commute_or_matcheq
       · exact Or.inr ⟨[], u, a, b, t₁, v, rfl, heq, hm.symm, hind, by simp⟩
 
 -- PermUpTo preserves equivalence of projections
-@[grind .]
 private lemma permupto_equiv_proj
     {pn : Label → Finset Pid}
     (I : Label → Label → Prop)

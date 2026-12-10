@@ -96,6 +96,11 @@ def rotateQueue (q : Queue alphabet) (p r : List Label) (a : Label)
     List.mem_permutations.mpr
       ((rotate_perm (p := p) (r := r) (a := a)).trans (by grind))⟩
 
+/-- The underlying list of a rotated queue is the rotation of its decomposition. -/
+@[grind =, simp]
+theorem rotateQueue_val (q : Queue alphabet) (p r : List Label) (a : Label)
+    (h : q.val = p ++ a :: r) : (rotateQueue q p r a h).val = rotate p r a := rfl
+
 /-! ### First-enabled selection -/
 
 /-- `select? enabled q` is the first enabled label of `q`, together with the disabled prefix
@@ -163,7 +168,6 @@ theorem eq_some_of_mem (enabled : Label → Bool) (q : List Label) (a : Label)
   grind [isSome_iff enabled q, Option.isSome_iff_exists]
 
 /-- The selection is deterministic: the decomposition it returns is unique. -/
-@[grind →]
 theorem unique (enabled : Label → Bool) (q p₁ : List Label) (a₁ : Label)
     (r₁ p₂ : List Label) (a₂ : Label) (r₂ : List Label)
     (h₁ : select? enabled q = some (p₁, a₁, r₁)) (h₂ : select? enabled q = some (p₂, a₂, r₂)) :
