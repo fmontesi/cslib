@@ -124,30 +124,23 @@ namespace WaitingPath
 omit [Independence I] in
 /-- Waiting paths compose by concatenating their traces. -/
 private lemma trans {w : List Label} : IsTrans RState (WaitingPath R A I φ w) := ⟨by
-  intro x y z
-  unfold WaitingPath
-  rintro ⟨d, hd, hrun, hind, _⟩ ⟨e, _, hrun', hind', hw⟩
-  refine ⟨e ++ d, ?_, LTS.MTr.comp R hrun' hrun, ?_, hw⟩
-  · simp [hd]
-  · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind⟩
+  grind [WaitingPath, → LTS.MTr.comp, List.isEmpty_append]⟩
 
-/-- The cycle condition makes waiting paths irreflexive, hence well-founded on finite states. -/
+/-- The cycle condition makes waiting paths for a nonempty target trace irreflexive. -/
+private lemma irrefl {w : List Label} (hne : w ≠ [])
+    (hcycle : ∀ q d, d ≠ [] → R.MTr q d q →
+      ∀ a s, A.Tr (φ q) a s → ∃ b ∈ d, ¬ I a b) :
+    Std.Irrefl (WaitingPath R A I φ w) := ⟨by
+  grind [WaitingPath, cases List, Std.Symm.symm (r := I), LTS.mem_traces_cons_iff]⟩
+
+/-- Under the cycle condition, waiting paths on finite states are well-founded. -/
+@[grind .]
 private lemma wellFounded [Finite RState] {w : List Label} (hne : w ≠ [])
     (hcycle : ∀ q d, d ≠ [] → R.MTr q d q →
       ∀ a s, A.Tr (φ q) a s → ∃ b ∈ d, ¬ I a b) :
     WellFounded (WaitingPath R A I φ w) := by
   have : IsTrans RState (WaitingPath R A I φ w) := trans
-  have : Std.Irrefl (WaitingPath R A I φ w) := ⟨by
-    intro q
-    unfold WaitingPath
-    rintro ⟨d, hd, hrun, hind, t, ht⟩
-    cases w with
-    | nil => exact hne rfl
-    | cons a w =>
-      obtain ⟨s, ha, _⟩ := LTS.MTr.cons_iff.mp ht
-      obtain ⟨b, hb, hnot⟩ := hcycle q d hd hrun a s ha
-      exact hnot (Std.Symm.symm (r := I) (a := b) (b := a)
-        (hind b hb a List.mem_cons_self))⟩
+  have : Std.Irrefl (WaitingPath R A I φ w) := irrefl hne hcycle
   exact Finite.wellFounded_of_trans_of_irrefl (WaitingPath R A I φ w)
 
 end WaitingPath
@@ -169,14 +162,11 @@ private lemma wait_or_consume (h : Smurf A I B)
   classical
   obtain ⟨_, ht⟩ := hw
   -- `R` can take a transition `a`
-  have henabled : ∃ a q', R.Tr q a q' := by
+  obtain ⟨a, qa, ha⟩ : ∃ a q', R.Tr q a q' := by
     cases w <;> grind [LTS.IsTerminal, LTS.MTr.cons_iff]
-  obtain ⟨a, qa, ha⟩ := henabled
   -- either `a` fully commutes with `w`, or they hit a match or equality
   rcases enabled_trace_cases h (hmap q a qa ha) ht
-  · refine Or.inl ⟨qa, ?_, ?_⟩
-    · grind [WaitingPath, LTS.traces, → LTS.MTr.single]
-    · grind [LTS.traces, Std.Symm.symm (r := I), → diamond_label_trace]
+  · grind [WaitingPath, LTS.traces, → LTS.MTr.single, Std.Symm.symm (r := I), → diamond_label_trace]
   · grind [LTS.MTr.split, B.functional, → B.matchcond, → consume_enabled (φ := φ),
     → diamond_label_trace]
 
@@ -202,11 +192,10 @@ private lemma finite_progress [Finite RState] (h : Smurf A I B)
   | _ q ih =>
     rcases wait_or_consume h hseq hmap hterm hne hw with ⟨qa, hwait, hw'⟩ | _
     -- Prepend the waiting path to the trace supplied by the induction hypothesis.
-    · obtain ⟨d, a, q', w', hrun, hind, hperm, htail⟩ := ih qa hwait hw'
-      obtain ⟨e, _, hrun', hind', _⟩ := hwait
-      refine ⟨e ++ d, a, q', w', ?_, ?_, hperm, htail⟩
-      · simpa only [List.append_assoc] using LTS.MTr.comp R hrun' hrun
-      · simpa only [List.mem_append, or_imp, forall_and] using And.intro hind' hind
+    · obtain ⟨d, _⟩ := ih qa hwait hw'
+      obtain ⟨e, _⟩ := hwait
+      exists e ++ d
+      grind [LTS.MTr.comp]
     -- or `R` can consume a step from `w` directly, leaving the empty trace as a witness
     · exists []
       grind [→ LTS.MTr.single]
@@ -234,11 +223,12 @@ private lemma sequentialization_copy_trace [Finite RState] (h : Smurf A I B)
       exact ⟨[], q, [], .refl, .nil⟩
     -- else `R` can execute some action `a` from `w` after a finite number of steps,
     -- leaving the tail `w'` enabled
-    -- then the induction hypothesis applies on `w'`, which chains into a full witness
     obtain ⟨d, a, q', w', hrun, hind, hperm, hw'⟩ :=
       finite_progress h hseq hmap hterm hcycle hnil hw
+    -- then the induction hypothesis applies on `w'`
     have hlen := hperm.length_eq
     obtain ⟨v, q'', u, hv, hp⟩ := ih w'.length (by grind) q' w' rfl hw'
+    -- which chains into a full witness
     refine ⟨(d ++ [a]) ++ v, q'', d ++ u, LTS.MTr.comp R hrun hv, ?_⟩
     have _ : List.PermUpTo I (w ++ d) (d ++ w) := by grind
     have _ : List.PermUpTo I ((d ++ (a :: w')) ++ u) ((d ++ [a]) ++ v) := by

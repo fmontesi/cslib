@@ -42,8 +42,8 @@ theorem exists_step {x : State × Queue ids} {k : Entry} (hk : k ∈ ids) (hr : 
     (realise : ∀ j, ready x.1 j → ∃ a t, A.Tr x.1 a t ∧ permits j a) :
     ∃ a y, (entryScheduler A ids ready permits).Tr x a y := by
   obtain ⟨pre, j, post, sel⟩ :=
-    Queue.select?_eq_some_of_mem _ ((Queue.perm x.2).mem_iff.mpr hk) hr
-  obtain ⟨d, hj, _⟩ := Queue.select?_eq_some_spec _ sel
+    Queue.select?.eq_some_of_mem _ x.2.val k ((Queue.perm x.2).mem_iff.mpr hk) hr
+  obtain ⟨d, hj, _⟩ := Queue.select?.eq_some_spec _ x.2.val sel
   obtain ⟨a, t, ha, hp⟩ := realise j hj
   exact ⟨a, (t, Queue.rotateQueue x.2 pre post j d), ha, pre, j, post, sel, hp, rfl⟩
 
@@ -59,13 +59,13 @@ theorem isSequential (hs : Smurf A I B)
     rintro x a y ⟨ha, pre, k, post, sel, hka, _⟩
     by_cases hc : B.conditional a
     · obtain ⟨b, t, hm, hb⟩ := hs.conditional_partner _ _ _ ⟨hc, ha⟩
-      have d := (Queue.select?_eq_some_spec _ sel).1
+      have d := (Queue.select?.eq_some_spec _ x.2.val sel).1
       exact Or.inr ⟨b, (t, Queue.rotateQueue x.2 pre post k d),
         ⟨hb, pre, k, post, sel, partner hka hm, rfl⟩, hm⟩
     · exact Or.inl hc
   case distinct_labels_match =>
-    rintro x a b y z ⟨⟨ha, _, k, _, sel, hka, _⟩, ⟨hb, _, j, _, sel', hjb, _⟩, hne⟩
-    obtain ⟨_, rfl, _⟩ := Queue.select?_unique _ sel sel'
+    rintro x a b y z ⟨⟨ha, pre, k, post, sel, hka, _⟩, ⟨hb, pre', j, post', sel', hjb, _⟩, hne⟩
+    obtain ⟨_, rfl, _⟩ := Queue.select?.unique _ x.2.val pre k post pre' j post' sel sel'
     exact distinct ha hb hne hka hjb
 
 /-- An independent step preserves enabledness and lowers the rank of a ready entry that
