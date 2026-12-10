@@ -40,6 +40,7 @@ noncomputable def enabledAt (A : LTS State Label) (s : State) (b : Label) : Bool
   if ∃ t, A.Tr s b t then true else false
 
 /-- The enabledness decision accepts exactly the enabled labels. -/
+@[grind =]
 theorem enabledAt_true_iff (A : LTS State Label) (s : State) (b : Label) :
     enabledAt A s b = true ↔ ∃ t, A.Tr s b t := by
   by_cases h : ∃ t, A.Tr s b t <;> simp [enabledAt, h]
@@ -54,26 +55,21 @@ noncomputable def scheduler (A : LTS State Label) (alphabet : List Label) :
     LTS (State × Queue alphabet) Label :=
   entryScheduler A alphabet (enabledAt A) (fun k a => a = k ∨ B.matching k a)
 
+@[grind →]
 private theorem labelPermits_partner {k a b : Label} (h : a = k ∨ B.matching k a)
     (hab : B.matching a b) : b = k ∨ B.matching k b := by
-  rcases h with rfl | hka
-  · exact Or.inr hab
-  · exact Or.inl (B.functional a b k hab (Std.Symm.symm _ _ hka))
+  grind [Std.Symm.symm (r := B.matching), B.functional]
 
+@[grind →]
 private theorem labelPermits_distinct {k a b : Label} (hne : a ≠ b)
     (ha : a = k ∨ B.matching k a) (hb : b = k ∨ B.matching k b) : B.matching a b := by
-  rcases ha with rfl | hka <;> rcases hb with rfl | hkb
-  · exact (hne rfl).elim
-  · exact hkb
-  · exact Std.Symm.symm _ _ hka
-  · exact (hne (B.functional k a b hka hkb)).elim
+  grind [Std.Symm.symm (r := B.matching)]
 
+@[grind .]
 private theorem labelPermits_exclude {I : Label → Label → Prop} [Independence I]
     (hno : ∀ a b, B.matching a b → ¬ I a b) {a b : Label} (hi : I a b) :
     ¬ (b = a ∨ B.matching a b) := by
-  rintro (rfl | hm)
-  · exact Std.Irrefl.irrefl _ hi
-  · exact hno _ _ hm hi
+  grind [Std.Irrefl.irrefl (r := I)]
 
 /-- The round-robin scheduler is a sequentialization of the original system, mapping every
 scheduler state to its original component and starting from the queue given by the alphabet. -/
@@ -83,14 +79,7 @@ theorem scheduler_isSequentialization {A : LTS State Label} {alphabet : List Lab
     (hΛ : ∀ s a t, A.Tr s a t → a ∈ alphabet) (s₀ : State) :
     Sequentialization B I (scheduler (B := B) A alphabet) A
       (s₀, Queue.initial alphabet) s₀ Prod.fst := by
-  refine entryScheduler_isSequentialization hsmurf ?_ ?_ ?_ ?_ s₀
-  · exact fun h => labelPermits_partner h
-  · exact fun _ _ hne => labelPermits_distinct hne
-  · intro s k hk
-    obtain ⟨t, ht⟩ := (enabledAt_true_iff A s k).mp hk
-    exact ⟨k, t, ht, Or.inl rfl⟩
-  · intro s a t ha
-    exact ⟨a, hΛ _ _ _ ha, fun u => (enabledAt_true_iff A u a).mpr,
-      fun _ => labelPermits_exclude hsmurf.matching_dependent⟩
+  refine entryScheduler_isSequentialization hsmurf ?_ ?_ ?_ ?_ s₀ <;>
+  grind [LTS.HasOutLabel]
 
 end Cslib.Concurrency.RoundRobin

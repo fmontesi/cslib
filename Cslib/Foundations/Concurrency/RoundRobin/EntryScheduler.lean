@@ -41,11 +41,11 @@ variable {A : LTS State Label} {ids : List Entry} {ready : State → Entry → B
 theorem exists_step {x : State × Queue ids} {k : Entry} (hk : k ∈ ids) (hr : ready x.1 k)
     (realise : ∀ j, ready x.1 j → ∃ a t, A.Tr x.1 a t ∧ permits j a) :
     ∃ a y, (entryScheduler A ids ready permits).Tr x a y := by
-  obtain ⟨pre, j, post, sel⟩ :=
+  obtain ⟨pre, j, post, _⟩ :=
     Queue.select?.eq_some_of_mem _ x.2.val k ((Queue.perm x.2).mem_iff.mpr hk) hr
-  obtain ⟨d, hj, _⟩ := Queue.select?.eq_some_spec _ x.2.val sel
-  obtain ⟨a, t, ha, hp⟩ := realise j hj
-  exact ⟨a, (t, Queue.rotateQueue x.2 pre post j d), ha, pre, j, post, sel, hp, rfl⟩
+  obtain ⟨a, t, _, _⟩ := realise j (by grind)
+  exists a, (t, Queue.rotateQueue x.2 pre post j (by grind))
+  grind [entryScheduler, Queue.rotateQueue]
 
 /-- The scheduler is sequential if permitted labels include their matching partners and distinct
 enabled labels permitted by a common entry match. -/
@@ -56,17 +56,15 @@ theorem isSequential (hs : Smurf A I B)
     Sequential B (entryScheduler A ids ready permits) := by
   constructor
   case nonconditional_or_matching =>
-    rintro x a y ⟨ha, pre, k, post, sel, hka, _⟩
+    rintro x a _ ⟨ha, pre, k, post, _, _, _⟩
     by_cases hc : B.conditional a
-    · obtain ⟨b, t, hm, hb⟩ := hs.conditional_partner _ _ _ ⟨hc, ha⟩
-      have d := (Queue.select?.eq_some_spec _ x.2.val sel).1
-      exact Or.inr ⟨b, (t, Queue.rotateQueue x.2 pre post k d),
-        ⟨hb, pre, k, post, sel, partner hka hm, rfl⟩, hm⟩
-    · exact Or.inl hc
+    · obtain ⟨b, t, _, _⟩ := hs.conditional_partner _ _ _ ⟨hc, ha⟩
+      apply Or.inr
+      exists b, (t, Queue.rotateQueue x.2 pre post k (by grind))
+      grind [entryScheduler, Queue.rotateQueue]
+    · grind
   case distinct_labels_match =>
-    rintro x a b y z ⟨⟨ha, pre, k, post, sel, hka, _⟩, ⟨hb, pre', j, post', sel', hjb, _⟩, hne⟩
-    obtain ⟨_, rfl, _⟩ := Queue.select?.unique _ x.2.val pre k post pre' j post' sel sel'
-    exact distinct ha hb hne hka hjb
+    grind [entryScheduler]
 
 /-- An independent step preserves enabledness and lowers the rank of a ready entry that
 cannot permit the executed label. -/
@@ -74,12 +72,8 @@ theorem rank_decrease (hs : Smurf A I B) {x y : State × Queue ids} {a b : Label
     (enabled : A.HasOutLabel x.1 a) (step : (entryScheduler A ids ready permits).Tr x b y)
     (hi : I a b) (hk : k ∈ ids) (hr : ready x.1 k) (hkb : ¬ permits k b) :
     A.HasOutLabel y.1 a ∧ Queue.rank k y.2.val < Queue.rank k x.2.val := by
-  obtain ⟨t, ha⟩ := enabled
-  obtain ⟨hb, pre, j, post, sel, hjb, rot⟩ := step
-  obtain ⟨t', _, ha'⟩ := hs.forward_diamond _ _ _ _ _ ⟨hi, ha, hb⟩
-  refine ⟨⟨t', ha'⟩, ?_⟩
-  rw [rot]
-  exact Queue.rank_lt_of_select sel ((Queue.perm _).mem_iff.mpr hk) hr (fun e => hkb (e ▸ hjb))
+  obtain ⟨_, _, _, _, sel, _, _⟩ := step
+  grind [LTS.HasOutLabel, → Queue.rank_lt_of_select sel, (Queue.perm x.2).mem_iff (a := k)]
 
 /-- Bound the length of an independent trace using one fixed queued entry. -/
 theorem rank_bound (hs : Smurf A I B) {k : Entry} {a : Label} (hk : k ∈ ids)
@@ -89,7 +83,7 @@ theorem rank_bound (hs : Smurf A I B) {k : Entry} {a : Label} (hk : k ∈ ids)
     A.HasOutLabel y.1 a ∧ w.length + Queue.rank k y.2.val ≤ Queue.rank k x.2.val :=
   rank_bound_of_steps (R := entryScheduler A ids ready permits) (allowed := I a)
     (P := fun x => A.HasOutLabel x.1 a) (rank := fun x => Queue.rank k x.2.val)
-    (fun hen step hi => rank_decrease hs hen step hi hk (hr _ hen) (exclude _ hi)) run enabled hind
+    (fun hen step hi => by grind [rank_decrease]) run enabled hind
 
 end entryScheduler
 
@@ -116,13 +110,12 @@ theorem entryScheduler_isSequentialization
     map_terminal := ?_
     cycle_dependency := ?_
   }
-  · intro x terminal a t ha
-    obtain ⟨k, hk, hr, _⟩ := cover ha
-    obtain ⟨b, y, step⟩ := entryScheduler.exists_step (x := x) hk (hr _ ⟨t, ha⟩) (realise x.1)
-    exact terminal b y step
-  · intro x w hne run a t ha
-    obtain ⟨k, hk, hr, exclude⟩ := cover ha
-    exact exists_mem_of_cycle_rank_bound hne fun hind =>
-      (entryScheduler.rank_bound hs hk hr exclude ⟨t, ha⟩ run hind).2
+  · intro x _ _ t ha
+    obtain ⟨_, hk, hr, _⟩ := cover ha
+    obtain := entryScheduler.exists_step (x := x) hk (hr _ ⟨t, ha⟩) (realise x.1)
+    grind [LTS.IsTerminal]
+  · intro x _ _ _ _ t ha
+    obtain ⟨_, hk, hr, exclude⟩ := cover ha
+    grind [→ entryScheduler.rank_bound hs hk hr exclude (x := x) ⟨t, ha⟩]
 
 end Cslib.Concurrency.RoundRobin

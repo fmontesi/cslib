@@ -45,15 +45,7 @@ theorem pidScheduler_isSequentialization (hs : Smurf A I B)
     (s₀ : State) : Sequentialization B I (pidScheduler A uses ids) A
       (s₀, Queue.initial ids) s₀ Prod.fst := by
   classical
-  refine entryScheduler_isSequentialization hs ?_ ?_ ?_ ?_ s₀
-  · exact fun hpa hm => hmatch hm hpa
-  · intro s a b t u p ha hb hne hpa hpb
-    exact (hs.distinct_enabled_independent_or_matching _ _ _ _ _ hne ⟨ha, hb⟩).resolve_left
-      (fun hi => hdis hi hpa hpb)
-  · exact fun _ _ hk => of_decide_eq_true hk
-  · intro s a t ha
-    obtain ⟨p, hp, hpa⟩ := cover ha
-    exact ⟨p, hp, fun u ⟨v, hv⟩ => decide_eq_true ⟨a, v, hv, hpa⟩,
-      fun _ hi => hdis hi hpa⟩
+  refine entryScheduler_isSequentialization hs ?_ ?_ ?_ ?_ s₀ <;>
+  grind [pidReady, LTS.HasOutLabel]
 
 end Cslib.Concurrency.RoundRobin
