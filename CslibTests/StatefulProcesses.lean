@@ -25,6 +25,11 @@ example (x : Var) (e : Expr Var Val FunId) :
 
 -- Semantics
 
+example (p : Pid) (labels : Finset SelLabel) (h : l ∈ labels)
+    (cont : {k // k ∈ labels} → Process Pid Var Val FunId SelLabel ProcName) :
+    Process.lts.Tr `(SP| p & labels => cont) (.recvLabel p l) (cont ⟨l, h⟩) :=
+  Process.Tr.recvLabel h
+
 open Cslib
 open Cslib.StatefulProcesses.Network
 

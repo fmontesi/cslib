@@ -65,8 +65,9 @@ inductive Process (Pid Var Val FunId SelLabel ProcName : Type*) where
   | nil
   /-- Execute the prefix `prf` and proceed as the continuation `pr`. -/
   | pre (prf : Prefix Pid Var Val FunId SelLabel) (pr : Process Pid Var Val FunId SelLabel ProcName)
-  /-- Branching process: receives a selection label and continues accordingly. -/
-  | recvLabel (p : Pid) (branches : List (SelLabel × Process Pid Var Val FunId SelLabel ProcName))
+  /-- Receive a label from `p` and run the continuation assigned to that label. -/
+  | recvLabel (p : Pid) (labels : Finset SelLabel)
+    (cont : labels → Process Pid Var Val FunId SelLabel ProcName)
   /-- Conditional: evaluate `e` to choose between `pr₁` and `pr₂`. -/
   | cond (e : Expr Var Val FunId) (pr₁ pr₂ : Process Pid Var Val FunId SelLabel ProcName)
   /-- Call the procedure `proc`. -/
@@ -108,7 +109,7 @@ scoped syntax num : spProc
 scoped syntax spPre "; " spProc : spProc
 
 @[inherit_doc Process.recvLabel]
-scoped syntax term:max "&" term : spProc
+scoped syntax term:max "&" term " => " term : spProc
 
 @[inherit_doc Process.cond]
 scoped syntax "if" term "then" spProc "else" spProc : spProc
@@ -122,7 +123,7 @@ scoped syntax "`(SP| " spProc ")" : term
 scoped macro_rules
   | `(`(SP| 0)) => `(0)
   | `(`(SP| $prf:spPre; $pr:spProc)) => `(Process.pre `(SPpre| $prf) `(SP| $pr))
-  | `(`(SP| $p:term & $l:term)) => `(Process.recvLabel $p $l)
+  | `(`(SP| $p:term & $labels:term => $cont:term)) => `(Process.recvLabel $p $labels $cont)
   | `(`(SP| if $e:term then $p₁:spProc else $p₂:spProc)) =>
     `(Process.cond $e `(SP| $p₁) `(SP| $p₂))
 
@@ -174,7 +175,8 @@ inductive Process.Tr (defs : Process.Defs Pid Var Val FunId SelLabel ProcName) :
   | pre : Tr defs (pre prf pr) prf.toAct pr
   | condThen : Tr defs (cond e pr₁ pr₂) (.condThen e) pr₁
   | condElse : Tr defs (cond e pr₁ pr₂) (.condElse e) pr₂
-  | recvLabel (h : (l, pr) ∈ branches) : Tr defs (recvLabel p branches) (.recvLabel p l) pr
+  | recvLabel (h : l ∈ labels) :
+    Tr defs (recvLabel p labels cont) (.recvLabel p l) (cont ⟨l, h⟩)
   | call (hdef : defs proc ps = some body) (htr : Tr defs body μ pr) :
     Tr defs (call proc ps) μ pr
 

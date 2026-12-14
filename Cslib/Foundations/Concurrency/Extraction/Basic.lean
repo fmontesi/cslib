@@ -45,6 +45,11 @@ public theorem Network.Tr.distinct_labels [DecidableEq Pid]
       Finset.mem_singleton, Process.lts] <;>
     grind [Act.isInternal]
 
+/-- A symbolic process action determines its successor. -/
+public theorem Process.Tr.deterministic (ha : Process.Tr defs src a t)
+    (hb : Process.Tr defs src a u) : t = u := by
+  induction ha generalizing u <;> cases hb <;> grind
+
 section
 variable [DecidableEq Pid] {defs : Process.Defs Pid Var Val FunId SelLabel ProcName}
 
@@ -74,22 +79,19 @@ public theorem Network.Tr.backward_concurrency (ha : Network.Tr defs s a t)
     (hb : Network.Tr defs t b v) (hd : Disjoint a.pn b.pn) :
     ∃ u, Network.Tr defs s b u := by
   refine ⟨_, hb.replay (u := s) (v := fun p => if p ∈ b.pn then v p else s p) ?_ (fun _ => rfl)⟩
-  intro p hp
-  exact (ha.eq_outside (fun h => Finset.disjoint_left.mp hd h hp)).symm
+  grind [Finset.disjoint_left, Network.Tr.eq_outside]
 
 /-- Two steps with disjoint participants commute to a common successor. -/
 public theorem Network.Tr.forward_diamond (ha : Network.Tr defs s a t)
     (hb : Network.Tr defs s b u) (hd : Disjoint a.pn b.pn) :
     ∃ v, Network.Tr defs t b v ∧ Network.Tr defs u a v := by
-  refine ⟨fun p => if p ∈ a.pn then t p else u p, hb.replay ?_ ?_, ha.replay ?_ (fun _ => rfl)⟩
-  · intro p hp
-    exact ha.eq_outside (fun h => Finset.disjoint_left.mp hd h hp)
-  · intro p
-    have hdis : p ∈ a.pn → p ∉ b.pn := fun hp => Finset.disjoint_left.mp hd hp
-    by_cases h : p ∈ a.pn <;> by_cases k : p ∈ b.pn <;>
-      simp_all [ha.eq_outside, hb.eq_outside]
-  · intro p hp
-    exact hb.eq_outside (Finset.disjoint_left.mp hd hp)
+  refine ⟨fun p => if p ∈ a.pn then t p else u p, hb.replay ?_ ?_, ha.replay ?_ (fun _ => rfl)⟩ <;>
+    grind [Finset.disjoint_left, Network.Tr.eq_outside, Network.Tr.replay]
+
+/-- A symbolic network label determines its successor. -/
+public theorem Network.Tr.deterministic (ha : Network.Tr defs src a t)
+    (hb : Network.Tr defs src a u) : t = u := by
+  cases ha <;> cases hb <;> simp only [Process.lts] at * <;> grind [→ Process.Tr.deterministic]
 
 end
 
@@ -193,7 +195,8 @@ private lemma match_has_partner [DecidableEq Pid]
     obtain ⟨ν, next', hm, ht⟩ := match_has_partner_proc (p := p) htr hcond
     have hi : ν.isInternal := by
       cases act <;> cases ν <;> simp_all [BMatch, Act.isInternal]
-    exact ⟨.local p ν, _, hm, Network.Tr.local hi ht rfl⟩
+    exists .local p ν
+    grind [Network.Tr.local _ ht rfl]
   · grind [BCond]
   · grind [BCond]
 
@@ -210,7 +213,6 @@ theorem SP_is_smurf
     functional := BMatch.functional
     matchcond := BMatch.matchcond
   }
-
   -- show all Smurf properties
   refine @Smurf.mk _ _ _ _ ISP.independence _ ?_ ?_
     ?_ ?_ ?_ ?_
@@ -223,15 +225,16 @@ theorem SP_is_smurf
   · intro s s₁ s₂ l₁ l₂ hne ⟨hl₁, hl₂⟩
     grind [ISP, BMatch, Network.Tr.distinct_labels hl₁ hl₂ hne]
   -- an enabled label is also enabled before an independent label
-  · intro s t a b ⟨hd, steps⟩
+  · intro _ _ _ _ ⟨hd, steps⟩
     obtain ⟨_, ha, rest⟩ := LTS.MTr.cons_iff.mp steps
     obtain ⟨_, hb, _⟩ := LTS.MTr.cons_iff.mp rest
     exact Network.Tr.backward_concurrency ha hb hd
   -- diamond
-  · intro s t u a b ⟨hd, ha, hb⟩
+  · intro _ _ _ _ _ ⟨hd, ha, hb⟩
     exact Network.Tr.forward_diamond ha hb hd
   -- deterministic
-  · sorry
+  · intro _ _ _ _ ha hb
+    exact Network.Tr.deterministic ha hb
 
 /- Define extraction from Sequential LTS to Core Choreography. -/
 
