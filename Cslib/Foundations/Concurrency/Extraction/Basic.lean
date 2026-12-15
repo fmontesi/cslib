@@ -6,10 +6,12 @@ Authors: Luc Edixhoven
 
 module
 
-public import Cslib.Foundations.Concurrency.Smurf
+public import Cslib.Foundations.Concurrency.Sequentialization
+public import Cslib.Languages.Mech.Choreography.Basic
 public import Cslib.Languages.StatefulProcesses.Network
 
 namespace Cslib.StatefulProcesses
+
 /-- The process names participating in a symbolic network transition label. -/
 @[expose] public def Network.TrLabel.pn [DecidableEq Pid] :
     Network.TrLabel Pid Var Val FunId SelLabel → Finset Pid
@@ -95,34 +97,34 @@ public theorem Network.Tr.deterministic (ha : Network.Tr defs src a t)
 
 end
 
-end Cslib.StatefulProcesses
+-- end Cslib.StatefulProcesses
 
-namespace Cslib.Extraction
+namespace Extraction
 
 open Cslib.StatefulProcesses
-open Cslib.Mech
+open Cslib.Languages.Mech
 open Cslib.Concurrency
 
 /- Show that LTS for Network of  Stateful Process is Smurf. -/
 
-def ISP [DecidableEq Pid] (a b : Network.TrLabel Pid Var Val FunId SelLabel) : Prop :=
+def SPI [DecidableEq Pid] (a b : Network.TrLabel Pid Var Val FunId SelLabel) : Prop :=
   Disjoint a.pn b.pn
 
-namespace ISP
+namespace SPI
 
 private lemma symm [DecidableEq Pid] :
-    Std.Symm (α := Network.TrLabel Pid Var Val FunId SelLabel) ISP := by
-  grind [Std.Symm, ISP]
+    Std.Symm (α := Network.TrLabel Pid Var Val FunId SelLabel) SPI := by
+  grind [Std.Symm, SPI]
 
 private lemma irrefl [DecidableEq Pid] :
-    Std.Irrefl (α := Network.TrLabel Pid Var Val FunId SelLabel) ISP := by
-  grind [Std.Irrefl, ISP, Network.TrLabel.pn_nonempty]
+    Std.Irrefl (α := Network.TrLabel Pid Var Val FunId SelLabel) SPI := by
+  grind [Std.Irrefl, SPI, Network.TrLabel.pn_nonempty]
 
 private lemma independence [DecidableEq Pid] :
-    Independence (α := Network.TrLabel Pid Var Val FunId SelLabel) ISP := by
+    Independence (α := Network.TrLabel Pid Var Val FunId SelLabel) SPI := by
   exact @Concurrency.Independence.mk _ _ symm irrefl
 
-end ISP
+end SPI
 
 def BCond (a : Network.TrLabel Pid Var Val FunId SelLabel) : Prop := match a with
   | Network.TrLabel.local _ μ => match μ with
@@ -202,28 +204,31 @@ private lemma match_has_partner [DecidableEq Pid]
 
 end BMatch
 
-theorem SP_is_smurf
+/-- Conditional branching for symbolic stateful-process networks. -/
+public def SPB : Branching (Network.TrLabel Pid Var Val FunId SelLabel) where
+  conditional := BCond
+  matching := BMatch
+  symm := BMatch.symm
+  irrefl := BMatch.irrefl
+  functional := BMatch.functional
+  matchcond := BMatch.matchcond
+
+theorem is_smurf
     (defs : Process.Defs Pid Var Val FunId SelLabel ProcName) [hpid : DecidableEq Pid] :
     ∃ I, ∃ hI : Independence I, ∃ B, @Smurf _ _ (Network.lts defs) I hI B := by
-  exists ISP, ISP.independence, {
-    conditional := BCond
-    matching := BMatch
-    symm := BMatch.symm
-    irrefl := BMatch.irrefl
-    functional := BMatch.functional
-    matchcond := BMatch.matchcond
-  }
+  exists SPI, SPI.independence, SPB
+  unfold SPB
   -- show all Smurf properties
-  refine @Smurf.mk _ _ _ _ ISP.independence _ ?_ ?_
+  refine @Smurf.mk _ _ _ _ SPI.independence _ ?_ ?_
     ?_ ?_ ?_ ?_
   -- matching labels not independent
-  · grind [ISP, BMatch.match_eq_pn, Network.TrLabel.pn_nonempty]
+  · grind [SPI, BMatch.match_eq_pn, Network.TrLabel.pn_nonempty]
   -- conditional labels have a partner
   · intro _ _ _ ⟨hc, ht⟩
     exact BMatch.match_has_partner ht hc
   -- distinct enabled labels are independent or matching
   · intro s s₁ s₂ l₁ l₂ hne ⟨hl₁, hl₂⟩
-    grind [ISP, BMatch, Network.Tr.distinct_labels hl₁ hl₂ hne]
+    grind [SPI, BMatch, Network.Tr.distinct_labels hl₁ hl₂ hne]
   -- an enabled label is also enabled before an independent label
   · intro _ _ _ _ ⟨hd, steps⟩
     obtain ⟨_, ha, rest⟩ := LTS.MTr.cons_iff.mp steps
@@ -236,10 +241,123 @@ theorem SP_is_smurf
   · intro _ _ _ _ ha hb
     exact Network.Tr.deterministic ha hb
 
-/- Define extraction from Sequential LTS to Core Choreography. -/
+section
+variable {defs : Process.Defs Pid Var Val FunId SelLabel ProcName}
+
+-- The stuff in this section follows `Implementing Choreography Extraction`,
+-- by `Cruz-Filipe, Larsen, Montesi and Safina (2022)`.
+-- first, DAG-ify the LTS: identify nodes with multiple incoming edges
+-- (or at least one edge for the initial state)
+-- then reroute all these edges to a new copy of the target node
+-- these target nodes will later be extracted to procedure calls
+
+/-- States with two distinct incoming edges in the LTS reachable from `initial`.
+The initial state needs only one incoming edge. -/
+public def subprocedure_states [DecidableEq Pid]
+    (initial : Network Pid Var Val FunId SelLabel ProcName) :
+    Set (Network Pid Var Val FunId SelLabel ProcName) :=
+  let lts := Network.lts defs
+  { dst | ∃ src μ, lts.CanReach initial src ∧ lts.Tr src μ dst ∧
+      (dst = initial ∨ ∃ src' μ', lts.CanReach initial src' ∧ lts.Tr src' μ' dst ∧
+        (src', μ') ≠ (src, μ)) }
+
+/-- A subprocedure state `.subprocedure target` refers to the network state `.network target`. -/
+public inductive ExtractionState (Pid Var Val FunId SelLabel ProcName : Type*) where
+  | network (net : Network Pid Var Val FunId SelLabel ProcName)
+  | subprocedure (target : Network Pid Var Val FunId SelLabel ProcName)
+
+/-- The type of labelled transition systems used after preprocessing. -/
+public abbrev ExtractionLTS (Pid Var Val FunId SelLabel ProcName : Type*) :=
+  LTS (ExtractionState Pid Var Val FunId SelLabel ProcName)
+    (Network.TrLabel Pid Var Val FunId SelLabel)
+
+/-- Redirect transitions in the network graph generated by `initial` to terminal
+subprocedure copies whenever their destination is a subprocedure target. -/
+public def dagify [DecidableEq Pid] (initial : Network Pid Var Val FunId SelLabel ProcName) :
+    ExtractionLTS Pid Var Val FunId SelLabel ProcName :=
+  let lts := Network.lts defs
+  let targets := subprocedure_states (defs := defs) initial
+  { Tr := fun src μ dst => match src with
+      | .network s => lts.CanReach initial s ∧ match dst with
+        | .network t => lts.Tr s μ t ∧ t ∉ targets
+        | .subprocedure t => lts.Tr s μ t ∧ t ∈ targets
+      | .subprocedure _ => False }
+
+/-- Redirecting incoming edges to terminal subprocedure copies breaks every cycle. -/
+public theorem dagify_acyclic [DecidableEq Pid]
+    (initial : Network Pid Var Val FunId SelLabel ProcName) :
+    (dagify (defs := defs) initial).Acyclic := by
+  -- `lts` is the original LTS (before `dagify`)
+  let lts := Network.lts defs
+  refine { acyclic := ⟨fun state cycle => ?_⟩ }
+  -- Assuming a nonempty cycle on `state`, there is a transition from `state` (`first`) and then
+  -- some path back (`rest`)
+  obtain ⟨_, ⟨_, first⟩, rest⟩ := Relation.TransGen.head'_iff.mp cycle
+  cases state with
+  -- a subprocedure state has no outgoing transitions
+  -- yields a contradiction immediately
+  | subprocedure => grind [dagify]
+  | network dst =>
+    -- otherwise, take a path from `initial` to `state` in the original `lts`
+    obtain ⟨path, reaches⟩ := first.1
+    clear first rest
+    induction path using List.reverseRecOn generalizing dst with
+    -- if the path is empty, then `initial` is part of the cycle and has an incoming transition
+    -- which contradicts `dagify`
+    | nil =>
+      have heq := (LTS.MTr.nil_iff lts initial dst).mp reaches
+      obtain ⟨pred, _, μ, last⟩ := Relation.TransGen.tail'_iff.mp cycle
+      cases pred with
+      | subprocedure => exact last.elim
+      | network s => exact last.2.2 ⟨s, μ, last.1, last.2.1, Or.inl heq.symm⟩
+    -- else, split the final `label` of the prefix `path`
+    -- induction hypothesis `ih` states that any cycle on a node in `path` yields a contradiction
+    | append_singleton path label ih =>
+      -- `prev` is the previous state on `path` (original `lts`)
+      obtain ⟨prev, prefixPath, lastStep⟩ := LTS.MTr.split reaches
+      have step := (LTS.MTr.singleton_iff lts prev label dst).mp lastStep
+      -- `pred` is the previous state in the cycle from `dst`
+      obtain ⟨pred, rest, μ, last⟩ := Relation.TransGen.tail'_iff.mp cycle
+      cases pred with
+      | subprocedure => exact last.elim
+      | network s =>
+        -- `prev` and `pred` must coincide, since distinct predecessors would have caused
+        -- `dagify` to redirect the transitions
+        have eq : prev = s := by
+          by_contra ne
+          exact last.2.2 ⟨s, μ, last.1, last.2.1, Or.inr
+            ⟨prev, label, ⟨path, prefixPath⟩, step, fun h => ne (congrArg Prod.fst h)⟩⟩
+        subst prev
+        -- then the induction hypothesis gives a contradiction
+        -- grind [dagify]
+        exact ih (dst := s) (Relation.TransGen.head' ⟨μ, last⟩ rest) prefixPath
+
+/-- Extract a choreography starting at `initial` in a preprocessed LTS (see above). -/
+public noncomputable def extract [DecidableEq Pid]
+    (hseq : Sequential SPB (Network.lts defs))
+    (initial : Network Pid Var Val FunId SelLabel ProcName) :
+    Choreography Pid Var Val FunId SelLabel ProcName := by
+  classical
+  -- TODO dagify LTS first, then add a match on state type first
+  -- TODO extract all subprocedures as well, or extract them as encountered
+  exact if enabled : ∃ μ next, (Network.lts defs).Tr initial μ next then
+    match enabled.choose with
+    | .local p μ => match μ with
+      | .assign _ _ => Choreography.nil
+      | .sendValue _ _ => Choreography.nil
+      | .recvValue _ _ => Choreography.nil
+      | .sendLabel _ _ => Choreography.nil
+      | .recvLabel _ _ => Choreography.nil
+      | .condThen _ | .condElse _ => Choreography.nil
+    | .com _ _ _ _ => Choreography.nil
+    | .sel _ _ _ => Choreography.nil
+  else Choreography.nil
+
+end
 
 /- Show correspondence between semantics of Sequential LTS and Core Choreography. -/
 
 /- Assemble pipeline from Stateful Process to Core Choreography and prove bisimulation. -/
 
-end Cslib.Extraction
+end Extraction
+end Cslib.StatefulProcesses
