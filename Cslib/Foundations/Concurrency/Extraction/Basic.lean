@@ -102,7 +102,7 @@ end
 namespace Extraction
 
 open Cslib.StatefulProcesses
-open Cslib.Languages.Mech
+open Cslib.Languages.Mech (Choreography)
 open Cslib.Concurrency
 
 /- Show that LTS for Network of  Stateful Process is Smurf. -/
@@ -363,11 +363,20 @@ public theorem dagify_seq [DecidableEq Pid]
   -- goal: distinct transitions must be a matching pair
   · grind [dagify, Sequential]
 
+/-- Helper def to convert a `Cslib.Mech.Expr` into a `Cslib.Languages.Mech.Expr`.
+TODO: check with Fabrizio whether the distinction between the two is intended,
+or whether both should actually use `Cslib.Mech.Expr`. -/
+public def expr_to_chor_expr
+    (e : Cslib.Mech.Expr Var Val FunId) :
+    Cslib.Languages.Mech.Expr Var Val FunId := by
+  sorry
+
 /-- Extract a single subprocedure from a Sequential ExtractionLTS. -/
 public noncomputable def extract_single [DecidableEq Pid]
     (lts : ExtractionLTS Pid Var Val FunId SelLabel ProcName)
     (hseq : Sequential SPB lts)
-    (s : ExtractionState Pid Var Val FunId SelLabel ProcName) :
+    (hacyclic : lts.Acyclic)
+    (s : ExtractionState Pid Var Val FunId SelLabel ProcName):
     Choreography Pid Var Val FunId SelLabel ProcName := by
   classical
   cases s with
@@ -380,19 +389,33 @@ public noncomputable def extract_single [DecidableEq Pid]
     -- TODO might be able to use `hseq` to get rid of `choose`, and with it `classical` and
     -- `noncomputable` (here and in `extract`)
     exact if enabled : ∃ μ next, lts.Tr (ExtractionState.network n) μ next then
-      match enabled.choose with
-      | .local p μ => match μ with
-        | .assign _ _ => Choreography.nil
+      match enabled.choose, enabled.choose_spec.choose with
+      | .local p μ, next => match μ with
+        | .assign x e =>
+          Choreography.pre (Languages.Mech.Prefix.assign p x (expr_to_chor_expr e))
+          (extract_single lts hseq hacyclic next)
+        -- TODO check with F what to do with the sends and receives
         | .sendValue _ _ => Choreography.nil
         | .recvValue _ _ => Choreography.nil
         | .sendLabel _ _ => Choreography.nil
         | .recvLabel _ _ => Choreography.nil
-        -- handle conditionals specially: find matching partner through `hseq`,
+        -- TODO handle conditionals specially: find matching partner through `hseq`,
         -- then extract both together
         | .condThen _ | .condElse _ => Choreography.nil
-      | .com _ _ _ _ => Choreography.nil
-      | .sel _ _ _ => Choreography.nil
+      | .com p e q x, next =>
+        Choreography.pre (Languages.Mech.Prefix.com p (expr_to_chor_expr e) q x)
+        (extract_single lts hseq hacyclic next)
+      | .sel p q l, next =>
+        Choreography.pre (Languages.Mech.Prefix.sel p q l)
+        (extract_single lts hseq hacyclic next)
+    -- if no enabled transitions, return nil
     else Choreography.nil
+  -- TODO add proof of termination, follows from acyclicity
+  -- preferably through some well-founded relation or something else without repetition
+  decreasing_by
+  · sorry
+  · sorry
+  · sorry
 
 /-- Extract a Sequential Network starting at `initial` to a Choreography. -/
 public noncomputable def extract [DecidableEq Pid]
