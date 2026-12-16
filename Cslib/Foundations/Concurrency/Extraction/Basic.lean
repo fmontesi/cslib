@@ -399,11 +399,11 @@ public noncomputable def extract [DecidableEq Pid]
     (defs : Process.Defs Pid Var Val FunId SelLabel ProcName)
     (hseq : Sequential SPB (Network.lts defs))
     (initial : Network Pid Var Val FunId SelLabel ProcName) :
-    Choreography Pid Var Val FunId SelLabel ProcName := by
+    Choreography Pid Var Val FunId SelLabel NewProcName := by
   let dag := dagify defs initial
   let subprocs := subprocedure_states defs initial
   -- TODO: extract all subprocs
-  by_cases hinitsub : initial ∈ subprocs
+  by_cases initial ∈ subprocs
   -- `initial ∈ subprocs`: return the corresponding procedure call
   · sorry
   -- `initial ∉ subprocs`: extract `initial` and return that
